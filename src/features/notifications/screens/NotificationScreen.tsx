@@ -6,6 +6,7 @@ import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage, showToast } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
+import { useNotificationChanges } from '../hooks/useNotificationChanges';
 
 interface NotificationScreenProps {
   organizationId: string;
@@ -53,6 +54,28 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
     });
     return () => { active = false; };
   }, [organizationId]);
+
+    // Live updates: new notifications appear without reopening the screen,
+  // and read status stays in sync across devices.
+  useNotificationChanges(organizationId, {
+    onInsert: (row) => setNotifications((current) => (
+      current.some((item) => item.id === row.id)
+        ? current
+        : [
+          {
+            id: row.id,
+            title: row.title,
+            body: row.body,
+            created_at: row.created_at,
+            read_at: row.read_at,
+          },
+          ...current,
+        ]
+    )),
+    onUpdate: (row) => setNotifications((current) => current.map((item) =>
+      item.id === row.id ? { ...item, read_at: row.read_at } : item
+    )),
+  });
 
   const markAsRead = async (item: NotificationItem) => {
     if (item.read_at) return;

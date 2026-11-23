@@ -12,6 +12,7 @@ import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
+import { useNotificationChanges } from '../../notifications/hooks/useNotificationChanges';
 
 interface DashboardHomeScreenProps {
   organizationId: string;

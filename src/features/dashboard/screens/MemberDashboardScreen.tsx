@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { showMessage } from '../../auth/utils/feedback';
 import { formatLocalDate } from '../../../lib/date';
 import { TaskStatus } from '../../tasks/types';
+import { useNotificationChanges } from '../../notifications/hooks/useNotificationChanges';
 
 interface MemberDashboardScreenProps {
   organizationId: string;
@@ -51,6 +52,19 @@ export function MemberDashboardScreen(props: MemberDashboardScreenProps) {
   const [events, setEvents] = useState<MemberEventSummary[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  
+  // Latest announcements update live when a new notification arrives.
+  useNotificationChanges(props.organizationId, {
+    onInsert: (row) => setAnnouncements((current) => (
+      current.some((item) => item.id === row.id)
+        ? current
+        : [
+          { id: row.id, title: row.title, body: row.body, created_at: row.created_at },
+          ...current,
+        ].slice(0, 3)
+    )),
+  });
 
   useEffect(() => {
     let active = true;
