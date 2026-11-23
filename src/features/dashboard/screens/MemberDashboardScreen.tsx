@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
-import { showMessage } from '../../auth/utils/feedback';
+import { showMessage, showToast } from '../../auth/utils/feedback';
 import { formatLocalDate } from '../../../lib/date';
 import { TaskStatus } from '../../tasks/types';
 import { useNotificationChanges } from '../../notifications/hooks/useNotificationChanges';
@@ -55,15 +55,18 @@ export function MemberDashboardScreen(props: MemberDashboardScreenProps) {
 
   
   // Latest announcements update live when a new notification arrives.
-  useNotificationChanges(props.organizationId, {
-    onInsert: (row) => setAnnouncements((current) => (
-      current.some((item) => item.id === row.id)
-        ? current
-        : [
-          { id: row.id, title: row.title, body: row.body, created_at: row.created_at },
-          ...current,
-        ].slice(0, 3)
-    )),
+   useNotificationChanges(props.organizationId, {
+    onInsert: (row) => {
+      showToast('info', row.title, row.body);
+      setAnnouncements((current) => (
+        current.some((item) => item.id === row.id)
+          ? current
+          : [
+            { id: row.id, title: row.title, body: row.body, created_at: row.created_at },
+            ...current,
+          ].slice(0, 3)
+      ));
+    },
   });
 
   useEffect(() => {

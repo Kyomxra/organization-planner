@@ -10,7 +10,7 @@ import {
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
-import { showMessage } from '../../auth/utils/feedback';
+import { showMessage, showToast } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
 import { useNotificationChanges } from '../../notifications/hooks/useNotificationChanges';
 
@@ -51,6 +51,24 @@ export function DashboardHomeScreen({
   const [nextActivity, setNextActivity] = useState<{ title: string; date: string } | null>(null);
   const [budgetSummary, setBudgetSummary] = useState({ income: 0, expenses: 0, pending: 0 });
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  
+  // Keep the unread badge live: recount whenever a notification arrives or is read.
+  const refreshUnreadCount = async () => {
+    const { count, error } = await supabase
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('organization_id', organizationId)
+      .is('read_at', null);
+    if (!error) setUnreadNotifications(count ?? 0);
+  };
+  useNotificationChanges(organizationId, {
+        onInsert: (row) => {
+      void refreshUnreadCount();
+      showToast('info', row.title, row.body);
+    },
+    onUpdate: () => { void refreshUnreadCount(); },
+  });
 
   useEffect(() => {
     let active = true;
