@@ -567,6 +567,58 @@ export function RootFlow() {
               ),
             );
           }}
+                    onRemoveMember={async (memberId) => {
+            if (!isExecutive) {
+              showToast(
+                'error',
+                'Permission denied',
+                'Only an Executive can remove a member.',
+              );
+              return false;
+            }
+
+            const { data, error } = await supabase
+              .from('organization_members')
+              .update({
+                status: 'inactive',
+                division_id: null,
+              })
+              .eq('id', memberId)
+              .eq('organization_id', selectedOrg.id)
+              .eq('status', 'active')
+              .select('id')
+              .maybeSingle();
+
+            if (error) {
+              showToast(
+                'error',
+                'Could not remove member',
+                error.message,
+              );
+              return false;
+            }
+
+            if (!data) {
+              showToast(
+                'error',
+                'Could not remove member',
+                'The member could not be found or you do not have permission.',
+              );
+              return false;
+            }
+
+            setDivisionMembers((current) =>
+              current.filter((member) => member.id !== memberId),
+            );
+
+            showToast(
+              'success',
+              'Member removed',
+              'The member no longer has access to this organization.',
+            );
+
+            return true;
+          }}
           onAddDivision={async (name) => {
             const divisionName = name.trim();
 
