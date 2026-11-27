@@ -7,12 +7,23 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Allow Orbit to use the microphone to record voice notes."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#F6F7FC"
       }
-    }
+    },
+    "plugins": [
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow Orbit to use the microphone to record voice notes."
+        }
+      ]
+    ]
   }
 }
