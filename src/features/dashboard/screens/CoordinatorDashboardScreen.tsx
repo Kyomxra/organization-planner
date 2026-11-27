@@ -5,6 +5,7 @@ import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
 import { showMessage } from '../../auth/utils/feedback';
+import { loadTaskAssignments, summarizeAssignees } from '../../tasks/lib/taskAssignments';
 import { DivisionTask, TaskStatus } from '../../tasks/types';
 
 interface CoordinatorDashboardScreenProps {
@@ -99,10 +100,17 @@ export function CoordinatorDashboardScreen(props: CoordinatorDashboardScreenProp
         profile.id,
         profile.full_name || profile.email || 'Member',
       ]));
-      setTasks((taskResult.data ?? []).map((task) => ({
-        ...task,
-        assignee_name: task.assignee_user_id ? names.get(task.assignee_user_id) ?? 'Member' : 'Unassigned',
-      })));
+            const assignmentResult = await loadTaskAssignments((taskResult.data ?? []).map((task) => task.id as string));
+      if (!active) return;
+      setTasks((taskResult.data ?? []).map((task) => {
+        const recipients = assignmentResult.data.get(task.id as string)?.assignees ?? [];
+        return {
+          ...task,
+          assignee_name: recipients.length
+            ? summarizeAssignees(recipients)
+            : task.assignee_user_id ? names.get(task.assignee_user_id) ?? 'Member' : 'Unassigned',
+        };
+      }));
       setUpcomingActivities((eventResult.data ?? []) as UpcomingActivity[]);
       setMemberCount(memberResult.count ?? 0);
     };
