@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMemo } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -14,12 +15,15 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
-import { ExpenseItem } from '../types';
+import { ExpenseItem, ReceiptDetail } from '../types';
+import { formatRupiah } from '../utils/receiptMath';
 
 interface TransactionDetailsModalProps {
   visible: boolean;
   onClose: () => void;
   expense: ExpenseItem | null;
+  receiptDetail?: ReceiptDetail | null;
+  isLoadingReceipt?: boolean;
   onApprove: () => void;
   onReject: () => void;
   canReview?: boolean;
@@ -29,16 +33,27 @@ export function TransactionDetailsModal({
   visible,
   onClose,
   expense,
+  receiptDetail = null,
+  isLoadingReceipt = false,
   onApprove,
   onReject,
   canReview = true,
 }: TransactionDetailsModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const hasScannedReceipt = Boolean(expense?.hasReceipt && receiptDetail);
+
   const handleViewFull = () => {
+    if (hasScannedReceipt && receiptDetail) {
+      showMessage(
+        'Scanned receipt',
+        `${receiptDetail.merchant}\nGrand total: Rp${formatRupiah(receiptDetail.grandTotal)}\nDate: ${receiptDetail.occurredOn}`,
+      );
+      return;
+    }
     showMessage(
       'Receipt Preview',
-      `Viewing receipt: ${expense?.typeOfCost ?? 'Transaction'}\nTotal: Rp${expense?.total ?? '0'}\nDate: ${expense?.date ?? ''} 2026`
+      `Viewing receipt: ${expense?.typeOfCost ?? 'Transaction'}\nTotal: Rp${expense?.total ?? '0'}\nDate: ${expense?.date ?? ''}`,
     );
   };
 
@@ -155,24 +170,80 @@ export function TransactionDetailsModal({
                 </TouchableOpacity>
               </View>
 
-              {/* Realistic Paper Receipt Graphic Preview */}
-              <TouchableOpacity onPress={handleViewFull} activeOpacity={0.9} style={styles.receiptCard}>
-                <View style={styles.receiptPaper}>
-                  <Text style={styles.receiptShopName}>{expense?.typeOfCost ?? 'Expense Receipt'}</Text>
-                  <Text style={styles.receiptShopAddress}>Organization expense receipt</Text>
-                  <Text style={styles.receiptDashedLine}>--------------------------------</Text>
-                  <View style={styles.receiptItemRow}>
-                    <Text style={styles.receiptItemText}>{expense?.description || expense?.typeOfCost}</Text>
-                    <Text style={styles.receiptItemPrice}>Rp{expense?.total ?? '0'}</Text>
+              {isLoadingReceipt ? (
+                <ActivityIndicator color={colors.primary} style={styles.receiptLoader} />
+              ) : (
+                <TouchableOpacity onPress={handleViewFull} activeOpacity={0.9} style={styles.receiptCard}>
+                  <View style={styles.receiptPaper}>
+                    <Text style={styles.receiptShopName}>
+                      {hasScannedReceipt ? receiptDetail?.merchant : expense?.typeOfCost ?? 'Expense Receipt'}
+                    </Text>
+                    <Text style={styles.receiptShopAddress}>
+                      {hasScannedReceipt ? 'Scanned receipt breakdown' : 'Organization expense receipt'}
+                    </Text>
+                    <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                    {hasScannedReceipt && receiptDetail ? (
+                      <>
+                        {receiptDetail.items.map((item) => (
+                          <View key={item.id} style={styles.receiptItemRow}>
+                            <Text style={styles.receiptItemText}>
+                              {item.quantity}x {item.name}
+                            </Text>
+                            <Text style={styles.receiptItemPrice}>Rp{formatRupiah(item.lineTotal)}</Text>
+                          </View>
+                        ))}
+                        <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                        <View style={styles.receiptItemRow}>
+                          <Text style={styles.receiptItemText}>Subtotal</Text>
+                          <Text style={styles.receiptItemPrice}>Rp{formatRupiah(receiptDetail.subtotal)}</Text>
+                        </View>
+                        {(receiptDetail.tax > 0 || receiptDetail.serviceCharge > 0) ? (
+                          <>
+                            <View style={styles.receiptItemRow}>
+                              <Text style={styles.receiptItemText}>Tax</Text>
+                              <Text style={styles.receiptItemPrice}>Rp{formatRupiah(receiptDetail.tax)}</Text>
+                            </View>
+                            <View style={styles.receiptItemRow}>
+                              <Text style={styles.receiptItemText}>Service</Text>
+                              <Text style={styles.receiptItemPrice}>Rp{formatRupiah(receiptDetail.serviceCharge)}</Text>
+                            </View>
+                          </>
+                        ) : null}
+                      </>
+                    ) : (
+                      <View style={styles.receiptItemRow}>
+                        <Text style={styles.receiptItemText}>{expense?.description || expense?.typeOfCost}</Text>
+                        <Text style={styles.receiptItemPrice}>Rp{expense?.total ?? '0'}</Text>
+                      </View>
+                    )}
+                    <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                    <View style={styles.receiptTotalRow}>
+                      <Text style={styles.receiptTotalLabel}>TOTAL (Rp)</Text>
+                      <Text style={styles.receiptTotalPrice}>
+                        {hasScannedReceipt && receiptDetail
+                          ? formatRupiah(receiptDetail.grandTotal)
+                          : expense?.total ?? '0'}
+                      </Text>
+                    </View>
+                    <Text style={styles.receiptFooter}>TRANSACTION RECEIPT</Text>
                   </View>
-                  <Text style={styles.receiptDashedLine}>--------------------------------</Text>
-                  <View style={styles.receiptTotalRow}>
-                    <Text style={styles.receiptTotalLabel}>TOTAL (Rp)</Text>
-                    <Text style={styles.receiptTotalPrice}>{expense?.total ?? '0'}</Text>
-                  </View>
-                  <Text style={styles.receiptFooter}>TRANSACTION RECEIPT</Text>
+                </TouchableOpacity>
+              )}
+
+              {hasScannedReceipt && receiptDetail && receiptDetail.participantShares.length > 0 ? (
+                <View style={styles.shareSection}>
+                  <Text style={styles.shareTitle}>Per-person split</Text>
+                  {receiptDetail.participantShares.map((share) => (
+                    <View key={share.userId} style={styles.shareRow}>
+                      <Text style={styles.shareName}>{share.name}</Text>
+                      <Text style={styles.shareMeta}>
+                        Items Rp{formatRupiah(share.itemsSubtotal)} · Tax Rp{formatRupiah(share.taxShare)} · Service Rp{formatRupiah(share.serviceShare)}
+                      </Text>
+                      <Text style={styles.shareTotal}>Rp{formatRupiah(share.totalShare)}</Text>
+                    </View>
+                  ))}
                 </View>
-              </TouchableOpacity>
+              ) : null}
             </View>
 
             {canReview && expense?.status === 'PENDING' && (
@@ -479,6 +550,40 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: colors.text,
+  },
+  receiptLoader: {
+    marginVertical: 24,
+  },
+  shareSection: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+  },
+  shareTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 8,
+  },
+  shareRow: {
+    marginBottom: 10,
+  },
+  shareName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  shareMeta: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  shareTotal: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    marginTop: 2,
   },
   receiptFooter: {
     fontSize: 9,

@@ -12,12 +12,20 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage, showToast } from '../../auth/utils/feedback';
-import { ExpenseItem, IncomeItem } from '../types';
+import {
+  ExpenseItem,
+  IncomeItem,
+  ReceiptDetail,
+  ReceiptDraft,
+  ReceiptMember,
+} from '../types';
 import { TransactionDetailsModal } from '../components/TransactionDetailsModal';
 import { AddRevenueModal } from '../components/AddRevenueModal';
 import { AddExpenseModal } from '../components/AddExpenseModal';
+import { ReceiptReviewModal } from '../components/ReceiptReviewModal';
 import { supabase } from '../../../lib/supabase';
 import { isValidLocalDate } from '../../../lib/date';
+import { computeParticipantShares } from '../utils/receiptMath';
 
 interface BudgetingScreenProps {
   organizationId: string;
@@ -52,6 +60,17 @@ function toLocalDateString(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+type OrganizationMemberRow = {
+  user_id: string;
+  status: string;
+};
+
+type ProfileRow = {
+  id: string;
+  full_name: string;
+  email: string | null;
+};
+
 export function BudgetingScreen({
   organizationId,
   onBack,
@@ -75,6 +94,11 @@ export function BudgetingScreen({
   const [isAddRevenueModalVisible, setIsAddRevenueModalVisible] = useState(false);
   const [isAddExpenseModalVisible, setIsAddExpenseModalVisible] = useState(openAddExpense && canAddExpense);
   const [selectedExpense, setSelectedExpense] = useState<ExpenseItem | null>(null);
+  const [receiptMembers, setReceiptMembers] = useState<ReceiptMember[]>([]);
+  const [receiptDraft, setReceiptDraft] = useState<ReceiptDraft | null>(null);
+  const [isReceiptReviewVisible, setIsReceiptReviewVisible] = useState(false);
+  const [receiptDetail, setReceiptDetail] = useState<ReceiptDetail | null>(null);
+  const [isLoadingReceiptDetail, setIsLoadingReceiptDetail] = useState(false);
 
   useEffect(() => {
     setIsAddExpenseModalVisible(openAddExpense && canAddExpense);
@@ -99,6 +123,21 @@ export function BudgetingScreen({
       return;
     }
 
+    const { data: receiptRows, error: receiptError } = await supabase
+      .from('receipts')
+      .select('transaction_id')
+      .eq('organization_id', organizationId);
+
+    if (receiptError) {
+      showMessage('Could not load receipts', receiptError.message);
+      setIsLoading(false);
+      return;
+    }
+
+    const scannedTransactionIds = new Set(
+      (receiptRows ?? []).map((row) => row.transaction_id as string),
+    );
+
     const incomeRows = (data ?? []).filter((row) => row.type === 'income');
     const expenseRows = (data ?? []).filter((row) => row.type === 'expense');
     setIncomes(incomeRows.map((row, index) => ({
@@ -118,7 +157,7 @@ export function BudgetingScreen({
       description: row.description,
       total: formatAmount(Number(row.amount)),
       numericTotal: Number(row.amount),
-      hasReceipt: Boolean(row.receipt_path),
+      hasReceipt: scannedTransactionIds.has(row.id as string),
       status: row.status.toUpperCase() as ExpenseItem['status'],
     })));
     setIsLoading(false);
@@ -127,6 +166,54 @@ export function BudgetingScreen({
   useEffect(() => {
     void loadTransactions();
   }, [loadTransactions]);
+
+  useEffect(() => {
+    let active = true;
+    const loadMembers = async () => {
+      const { data: memberData, error: memberError } = await supabase
+        .from('organization_members')
+        .select('user_id, status')
+        .eq('organization_id', organizationId)
+        .eq('status', 'active');
+
+      if (!active) return;
+      if (memberError) {
+        showMessage('Could not load members', memberError.message);
+        return;
+      }
+
+      const members = (memberData ?? []) as unknown as OrganizationMemberRow[];
+      const userIds = members.map((member) => member.user_id);
+      const { data: profiles, error: profilesError } = userIds.length
+        ? await supabase.from('profiles').select('id, full_name, email').in('id', userIds)
+        : { data: [], error: null };
+
+      if (!active) return;
+      if (profilesError) {
+        showMessage('Could not load member names', profilesError.message);
+        return;
+      }
+
+      const profileRows = (profiles ?? []) as unknown as ProfileRow[];
+      const nameById = new Map(
+        profileRows.map((profile) => [
+          profile.id,
+          profile.full_name?.trim() || profile.email || 'Member',
+        ]),
+      );
+
+      setReceiptMembers(
+        userIds.map((userId) => ({
+          userId,
+          name: nameById.get(userId) ?? 'Member',
+        })),
+      );
+    };
+    void loadMembers();
+    return () => {
+      active = false;
+    };
+  }, [organizationId]);
 
   const subtotalIncome = incomes.reduce((acc, curr) => acc + curr.numericTotal, 0);
   const subtotalExpense = expenses
@@ -138,9 +225,124 @@ export function BudgetingScreen({
     ? Math.round((subtotalExpense / subtotalIncome) * 100)
     : 0;
 
+  const loadReceiptDetail = useCallback(async (transactionId: string) => {
+    setIsLoadingReceiptDetail(true);
+    setReceiptDetail(null);
+
+    const { data: receiptRow, error: receiptError } = await supabase
+      .from('receipts')
+      .select('id, transaction_id, merchant, occurred_on, subtotal, tax, service_charge, grand_total')
+      .eq('organization_id', organizationId)
+      .eq('transaction_id', transactionId)
+      .maybeSingle();
+
+    if (receiptError || !receiptRow) {
+      setIsLoadingReceiptDetail(false);
+      return;
+    }
+
+    const receiptId = receiptRow.id as string;
+
+    const { data: itemRows, error: itemsError } = await supabase
+      .from('receipt_items')
+      .select('id, name, quantity, unit_price, line_total, sort_order')
+      .eq('organization_id', organizationId)
+      .eq('receipt_id', receiptId)
+      .order('sort_order', { ascending: true });
+
+    if (itemsError) {
+      showToast('error', 'Could not load receipt', itemsError.message);
+      setIsLoadingReceiptDetail(false);
+      return;
+    }
+
+    const itemIds = (itemRows ?? []).map((row) => row.id as string);
+
+    const [
+      { data: assignmentRows, error: assignmentsError },
+      { data: shareRows, error: sharesError },
+    ] = await Promise.all([
+      itemIds.length
+        ? await supabase
+          .from('receipt_item_assignments')
+          .select('receipt_item_id, user_id')
+          .eq('organization_id', organizationId)
+          .in('receipt_item_id', itemIds)
+        : { data: [], error: null },
+      supabase
+        .from('receipt_participant_shares')
+        .select('user_id, items_subtotal, tax_share, service_share, total_share')
+        .eq('organization_id', organizationId)
+        .eq('receipt_id', receiptId),
+    ]);
+
+    if (assignmentsError || sharesError) {
+      showToast(
+        'error',
+        'Could not load receipt',
+        assignmentsError?.message ?? sharesError?.message ?? 'Try again.',
+      );
+      setIsLoadingReceiptDetail(false);
+      return;
+    }
+
+    const assignmentsByItem = new Map<string, string[]>();
+    for (const row of assignmentRows ?? []) {
+      const itemId = row.receipt_item_id as string;
+      const userId = row.user_id as string;
+      const current = assignmentsByItem.get(itemId) ?? [];
+      current.push(userId);
+      assignmentsByItem.set(itemId, current);
+    }
+
+    const shareUserIds = (shareRows ?? []).map((row) => row.user_id as string);
+    const { data: shareProfiles } = shareUserIds.length
+      ? await supabase.from('profiles').select('id, full_name, email').in('id', shareUserIds)
+      : { data: [] };
+    const shareNames = new Map(
+      ((shareProfiles ?? []) as unknown as ProfileRow[]).map((profile) => [
+        profile.id,
+        profile.full_name?.trim() || profile.email || 'Member',
+      ]),
+    );
+
+    setReceiptDetail({
+      transactionId,
+      merchant: receiptRow.merchant as string,
+      occurredOn: receiptRow.occurred_on as string,
+      subtotal: Number(receiptRow.subtotal),
+      tax: Number(receiptRow.tax),
+      serviceCharge: Number(receiptRow.service_charge),
+      grandTotal: Number(receiptRow.grand_total),
+      items: (itemRows ?? []).map((row) => ({
+        id: row.id as string,
+        name: row.name as string,
+        quantity: Number(row.quantity),
+        unitPrice: Number(row.unit_price),
+        lineTotal: Number(row.line_total),
+        assigneeUserIds: assignmentsByItem.get(row.id as string) ?? [],
+      })),
+      participantShares: (shareRows ?? []).map((row) => ({
+        userId: row.user_id as string,
+        name: shareNames.get(row.user_id as string) ?? 'Member',
+        itemsSubtotal: Number(row.items_subtotal),
+        taxShare: Number(row.tax_share),
+        serviceShare: Number(row.service_share),
+        totalShare: Number(row.total_share),
+      })),
+    });
+    setIsLoadingReceiptDetail(false);
+  }, [organizationId]);
+
   const openExpenseDetails = (expense: ExpenseItem) => {
     setSelectedExpense(expense);
     setIsReceiptModalVisible(true);
+    if (expense.hasReceipt) {
+      void loadReceiptDetail(expense.id);
+    } else {
+      setReceiptDetail(null);
+      setIsLoadingReceiptDetail(false);
+    }
   };
 
   const reviewExpense = async (status: 'APPROVED' | 'REJECTED') => {
@@ -241,6 +443,61 @@ export function BudgetingScreen({
     }
     await loadTransactions();
     showToast('success', 'Revenue saved', 'The revenue entry was added successfully.');
+    return true;
+  };
+
+  const saveScannedReceipt = async (draft: ReceiptDraft): Promise<boolean> => {
+    const participantShares = computeParticipantShares({
+      items: draft.items.map((item) => ({
+        lineTotal: item.lineTotal,
+        assigneeUserIds: item.assigneeUserIds,
+      })),
+      tax: draft.tax,
+      serviceCharge: draft.serviceCharge,
+    });
+
+    const { data: transactionId, error } = await supabase.rpc('save_scanned_expense', {
+      p_payload: {
+        organization_id: organizationId,
+        merchant: draft.merchant,
+        occurred_on: draft.occurredOn,
+        description: draft.description,
+        subtotal: draft.subtotal,
+        tax: draft.tax,
+        service_charge: draft.serviceCharge,
+        grand_total: draft.grandTotal,
+        items: draft.items.map((item, index) => ({
+          name: item.name,
+          quantity: item.quantity,
+          unit_price: item.unitPrice,
+          line_total: item.lineTotal,
+          sort_order: item.sortOrder ?? index + 1,
+          assignee_user_ids: item.assigneeUserIds,
+        })),
+        participant_shares: participantShares.map((share) => ({
+          user_id: share.userId,
+          items_subtotal: share.itemsSubtotal,
+          tax_share: share.taxShare,
+          service_share: share.serviceShare,
+          total_share: share.totalShare,
+        })),
+      },
+    });
+
+    if (error || !transactionId) {
+      showToast(
+        'error',
+        'Could not save receipt',
+        error?.message ?? 'You may not have permission to add this expense.',
+      );
+      return false;
+    }
+
+    await loadTransactions();
+    setIsReceiptReviewVisible(false);
+    setReceiptDraft(null);
+    setIsAddExpenseModalVisible(false);
+    showToast('success', 'Expense saved', 'The scanned receipt was submitted for review.');
     return true;
   };
 
@@ -518,8 +775,13 @@ export function BudgetingScreen({
       {/* Transaction Details Modal */}
       <TransactionDetailsModal
         visible={isReceiptModalVisible}
-        onClose={() => setIsReceiptModalVisible(false)}
+        onClose={() => {
+          setIsReceiptModalVisible(false);
+          setReceiptDetail(null);
+        }}
         expense={selectedExpense}
+        receiptDetail={receiptDetail}
+        isLoadingReceipt={isLoadingReceiptDetail}
         onApprove={() => reviewExpense('APPROVED')}
         onReject={() => reviewExpense('REJECTED')}
         canReview={canReviewTransactions}
@@ -537,6 +799,21 @@ export function BudgetingScreen({
         visible={isAddExpenseModalVisible}
         onClose={() => setIsAddExpenseModalVisible(false)}
         onAdd={saveExpense}
+        onReceiptScanned={(draft) => {
+          setReceiptDraft(draft);
+          setIsReceiptReviewVisible(true);
+        }}
+      />
+
+      <ReceiptReviewModal
+        visible={isReceiptReviewVisible}
+        initialDraft={receiptDraft}
+        members={receiptMembers}
+        onClose={() => {
+          setIsReceiptReviewVisible(false);
+          setReceiptDraft(null);
+        }}
+        onSave={saveScannedReceipt}
       />
 
       {/* Compact date picker */}

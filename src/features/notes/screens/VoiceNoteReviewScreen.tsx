@@ -29,27 +29,26 @@ interface VoiceNoteReviewScreenProps {
   onSaved: () => void;
 }
 
-function toBulletText(items: string[]): string {
-  return items.map((item) => `- ${item}`).join('\n');
-}
-
-function bulletItems(raw: string): string[] {
-  return raw
-    .split('\n')
-    .map((line) => line.replace(/^\s*[-•]\s*/, '').trim())
-    .filter(Boolean);
-}
-
 function sectionBlock(heading: string, body: string): string | null {
   const trimmed = body.trim();
   if (!trimmed) return null;
   return `${heading}\n${trimmed}`;
 }
 
-function bulletBlock(heading: string, raw: string): string | null {
-  const items = bulletItems(raw);
-  if (!items.length) return null;
-  return `${heading}\n${items.map((item) => `- ${item}`).join('\n')}`;
+function bulletBlock(heading: string, items: string[]): string | null {
+  const lines = items.map((item) => item.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  return `${heading}\n${lines.map((item) => `- ${item}`).join('\n')}`;
+}
+
+function buildNoteContent(summary: VoiceNoteSummary, transcript: string): string {
+  return [
+    sectionBlock('Summary', summary.summary),
+    bulletBlock('Important Points', summary.importantPoints),
+    bulletBlock('Decisions', summary.decisions),
+    bulletBlock('Action Items', summary.actionItems),
+    sectionBlock('Original Transcript', transcript),
+  ].filter((block): block is string => Boolean(block)).join('\n\n');
 }
 
 export function VoiceNoteReviewScreen({
@@ -66,11 +65,7 @@ export function VoiceNoteReviewScreen({
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [title, setTitle] = useState(summary.title);
-  const [summaryText, setSummaryText] = useState(summary.summary);
-  const [pointsText, setPointsText] = useState(toBulletText(summary.importantPoints));
-  const [decisionsText, setDecisionsText] = useState(toBulletText(summary.decisions));
-  const [actionsText, setActionsText] = useState(toBulletText(summary.actionItems));
-  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const [content, setContent] = useState(() => buildNoteContent(summary, transcript));
   const [isSaving, setIsSaving] = useState(false);
   const [audienceText, setAudienceText] = useState('Only Me');
   const [isAudienceModalOpen, setIsAudienceModalOpen] = useState(false);
@@ -142,14 +137,6 @@ export function VoiceNoteReviewScreen({
       );
       return;
     }
-
-    const content = [
-      sectionBlock('Summary', summaryText),
-      bulletBlock('Important Points', pointsText),
-      bulletBlock('Decisions', decisionsText),
-      bulletBlock('Action Items', actionsText),
-      sectionBlock('Original Transcript', transcript),
-    ].filter((block): block is string => Boolean(block)).join('\n\n');
 
     setIsSaving(true);
     const {
@@ -275,49 +262,12 @@ export function VoiceNoteReviewScreen({
       >
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="Add a note title" />
         <Field
-          label="Summary"
-          value={summaryText}
-          onChangeText={setSummaryText}
-          placeholder="Summary"
+          label="Note"
+          value={content}
+          onChangeText={setContent}
+          placeholder="Your voice note"
           multiline
         />
-        <Field
-          label="Important Points"
-          value={pointsText}
-          onChangeText={setPointsText}
-          placeholder="- Add a point"
-          multiline
-        />
-        <Field
-          label="Decisions"
-          value={decisionsText}
-          onChangeText={setDecisionsText}
-          placeholder="- Add a decision"
-          multiline
-        />
-        <Field
-          label="Action Items"
-          value={actionsText}
-          onChangeText={setActionsText}
-          placeholder="- Add an action"
-          multiline
-        />
-
-        <View style={styles.transcriptCard}>
-          <TouchableOpacity
-            style={styles.transcriptHeader}
-            onPress={() => setTranscriptOpen((open) => !open)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.fieldLabel}>Original Transcript</Text>
-            <Text style={styles.transcriptToggle}>{transcriptOpen ? 'Hide' : 'Show'}</Text>
-          </TouchableOpacity>
-          {transcriptOpen ? (
-            <ScrollView style={styles.transcriptScroll} nestedScrollEnabled>
-              <Text style={styles.transcriptBody}>{transcript.trim() || 'No transcript was returned.'}</Text>
-            </ScrollView>
-          ) : null}
-        </View>
 
         <TouchableOpacity
           style={styles.visibleCard}
@@ -470,35 +420,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 0,
   },
   fieldInputMultiline: {
-    minHeight: 72,
+    minHeight: 320,
     fontWeight: '500',
     lineHeight: 21,
-  },
-  transcriptCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-  },
-  transcriptHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  transcriptToggle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-  transcriptScroll: {
-    maxHeight: 180,
-    marginTop: 10,
-  },
-  transcriptBody: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.textSecondary,
   },
   visibleCard: {
     flexDirection: 'row',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMemo } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,23 +16,32 @@ import {
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
-import { showMessage } from '../../auth/utils/feedback';
-import { ExpenseItem } from '../types';
+import { showMessage, showToast } from '../../auth/utils/feedback';
+import { ExpenseItem, ReceiptDraft } from '../types';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
+import { pickReceiptImage, ReceiptScanUnavailableError } from '../utils/receiptImagePicker';
+import { scanReceiptFromUri } from '../services/receiptScanService';
 
 interface AddExpenseModalProps {
   visible: boolean;
   onClose: () => void;
   onAdd: (item: Partial<ExpenseItem>) => Promise<boolean>;
+  onReceiptScanned: (draft: ReceiptDraft) => void;
 }
 
-export function AddExpenseModal({ visible, onClose, onAdd }: AddExpenseModalProps) {
+export function AddExpenseModal({
+  visible,
+  onClose,
+  onAdd,
+  onReceiptScanned,
+}: AddExpenseModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [expenseType, setExpenseType] = useState('Meeting Refreshments');
   const [date, setDate] = useState(() => formatLocalDate(new Date()));
   const [total, setTotal] = useState('');
   const [description, setDescription] = useState('');
+  const [isScanning, setIsScanning] = useState(false);
 
   const handleSave = async () => {
     if (!expenseType.trim()) {
@@ -61,8 +71,24 @@ export function AddExpenseModal({ visible, onClose, onAdd }: AddExpenseModalProp
     onClose();
   };
 
-  const handlePickReceipt = () => {
-    showMessage('Receipt upload unavailable', 'Receipt storage has not been configured for this project yet.');
+  const runScan = async (source: 'camera' | 'library') => {
+    if (isScanning) return;
+    setIsScanning(true);
+    try {
+      const picked = await pickReceiptImage(source);
+      if (!picked) return;
+      const draft = await scanReceiptFromUri(picked.uri, picked.mimeType);
+      onReceiptScanned(draft);
+      onClose();
+    } catch (error) {
+      if (error instanceof ReceiptScanUnavailableError) {
+        showToast('error', 'Scan unavailable', error.message);
+        return;
+      }
+      showToast('error', 'Scan failed', error instanceof Error ? error.message : 'Could not scan the receipt.');
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   return (
@@ -169,7 +195,7 @@ export function AddExpenseModal({ visible, onClose, onAdd }: AddExpenseModalProp
                   <Text style={styles.receiptSubtext}>JPG, PNG • max. 5 MB</Text>
                 </View>
 
-                <TouchableOpacity style={styles.dropzone} onPress={handlePickReceipt} activeOpacity={0.8}>
+                <View style={styles.dropzone}>
                   <View style={styles.imageIconWrapper}>
                     <Svg width={24} height={24} viewBox="0 0 24 24">
                       <Rect x="3" y="3" width="18" height="18" rx="4" stroke={colors.primary} strokeWidth={1.8} fill="none" />
@@ -177,11 +203,31 @@ export function AddExpenseModal({ visible, onClose, onAdd }: AddExpenseModalProp
                       <Path d="M21 15L16 10L5 21" stroke={colors.primary} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
                     </Svg>
                   </View>
-                  <Text style={styles.dropzoneMainText}>
-                    Receipt upload is not configured
-                  </Text>
-                  <Text style={styles.dropzoneSubText}>Ensure transaction details are readable.</Text>
-                </TouchableOpacity>
+                  <Text style={styles.dropzoneMainText}>Scan a receipt</Text>
+                  <Text style={styles.dropzoneSubText}>Grok reads the photo and fills the form (works in Expo Go; needs network).</Text>
+                  {isScanning ? (
+                    <ActivityIndicator color={colors.primary} style={styles.scanLoader} />
+                  ) : (
+                    <View style={styles.scanActions}>
+                      <TouchableOpacity
+                        style={styles.scanBtn}
+                        onPress={() => void runScan('camera')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Capture receipt with camera"
+                      >
+                        <Text style={styles.scanBtnText}>Camera</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.scanBtnOutline}
+                        onPress={() => void runScan('library')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Choose receipt from gallery"
+                      >
+                        <Text style={styles.scanBtnOutlineText}>Gallery</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
               </View>
             </ScrollView>
           </View>
@@ -386,5 +432,44 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   dropzoneSubText: {
     fontSize: 11,
     color: colors.muted,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+  scanLoader: {
+    marginTop: 8,
+  },
+  scanActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  scanBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  scanBtnText: {
+    color: colors.surface,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  scanBtnOutline: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  scanBtnOutlineText: {
+    color: colors.primary,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });
