@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Audio } from 'expo-av';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
 
 export interface VoiceRecorderState {
   status: 'idle' | 'requesting' | 'recording' | 'paused' | 'stopped' | 'error';
@@ -26,19 +32,26 @@ export interface VoiceRecorderHandlers {
 }
 
 export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorderHandlers {
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(recorder, 200);
   const [state, setState] = useState<VoiceRecorderState>(INITIAL_STATE);
-  const recordingRef = useRef<Audio.Recording | null>(null);
 
-  // Cleanup on unmount — stop any active recording so resources are freed.
+  useEffect(() => {
+    if (state.status !== 'recording' && state.status !== 'paused') return;
+    setState((prev) => (
+      prev.durationMs === recorderState.durationMillis
+        ? prev
+        : { ...prev, durationMs: recorderState.durationMillis }
+    ));
+  }, [recorderState.durationMillis, state.status]);
+
   useEffect(() => {
     return () => {
-      const rec = recordingRef.current;
-      if (rec) {
-        recordingRef.current = null;
-        rec.stopAndUnloadAsync().catch(() => undefined);
+      if (recorder.isRecording) {
+        void recorder.stop().catch(() => undefined);
       }
     };
-  }, []);
+  }, [recorder]);
 
   const handleStart = useCallback(async () => {
     setState((prev) => ({
@@ -51,7 +64,7 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
     }));
 
     try {
-      const { granted } = await Audio.requestPermissionsAsync();
+      const { granted } = await AudioModule.requestRecordingPermissionsAsync();
       if (!granted) {
         setState((prev) => ({
           ...prev,
@@ -62,32 +75,20 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
 
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY,
-        (status) => {
-          if (status.isRecording) {
-            setState((prev) => ({
-              ...prev,
-              durationMs: status.durationMillis ?? prev.durationMs,
-            }));
-          }
-        },
-        200,
-      );
+      await recorder.prepareToRecordAsync();
+      recorder.record();
 
-      recordingRef.current = recording;
       setState((prev) => ({
         ...prev,
         status: 'recording',
-        durationMs: prev.durationMs,
+        durationMs: 0,
       }));
     } catch (error) {
-      recordingRef.current = null;
       setState((prev) => ({
         ...prev,
         status: 'error',
@@ -95,13 +96,12 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
           error instanceof Error ? error.message : 'Could not start recording.',
       }));
     }
-  }, []);
+  }, [recorder]);
 
   const handlePause = useCallback(async () => {
-    const rec = recordingRef.current;
-    if (!rec) return;
+    if (!recorder.isRecording) return;
     try {
-      await rec.pauseAsync();
+      recorder.pause();
       setState((prev) => ({ ...prev, status: 'paused' }));
     } catch (error) {
       setState((prev) => ({
@@ -111,13 +111,11 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
           error instanceof Error ? error.message : 'Could not pause recording.',
       }));
     }
-  }, []);
+  }, [recorder]);
 
   const handleResume = useCallback(async () => {
-    const rec = recordingRef.current;
-    if (!rec) return;
     try {
-      await rec.startAsync();
+      recorder.record();
       setState((prev) => ({ ...prev, status: 'recording' }));
     } catch (error) {
       setState((prev) => ({
@@ -127,26 +125,16 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
           error instanceof Error ? error.message : 'Could not resume recording.',
       }));
     }
-  }, []);
+  }, [recorder]);
 
   const handleStop = useCallback(async () => {
-    const rec = recordingRef.current;
-    if (!rec) {
-      setState((prev) => ({
-        ...prev,
-        status: 'error',
-        errorMessage: 'No active recording to stop.',
-      }));
-      return;
-    }
-    recordingRef.current = null;
     try {
-      await rec.stopAndUnloadAsync();
-      const uri = rec.getURI();
+      await recorder.stop();
       setState((prev) => ({
         ...prev,
         status: 'stopped',
-        audioUri: uri ?? null,
+        audioUri: recorder.uri ?? null,
+        durationMs: recorderState.durationMillis || prev.durationMs,
       }));
     } catch (error) {
       setState((prev) => ({
@@ -156,16 +144,14 @@ export function useVoiceRecorder(): { state: VoiceRecorderState } & VoiceRecorde
           error instanceof Error ? error.message : 'Could not stop recording.',
       }));
     }
-  }, []);
+  }, [recorder, recorderState.durationMillis]);
 
   const handleCancel = useCallback(async () => {
-    const rec = recordingRef.current;
-    recordingRef.current = null;
-    if (rec) {
-      await rec.stopAndUnloadAsync().catch(() => undefined);
+    if (recorder.isRecording) {
+      await recorder.stop().catch(() => undefined);
     }
     setState(INITIAL_STATE);
-  }, []);
+  }, [recorder]);
 
   return { state, handleStart, handlePause, handleResume, handleStop, handleCancel };
 }

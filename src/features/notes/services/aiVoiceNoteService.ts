@@ -167,7 +167,7 @@ async function uploadRecording(
  * Uploads a recording to AssemblyAI, waits for the transcript job, and returns
  * the plain-text transcript.
  *
- * @param audioUri  File URI returned by expo-av (e.g. "file:///tmp/recording.m4a")
+ * @param audioUri  File URI returned by expo-audio (e.g. "file:///tmp/recording.m4a")
  * @throws AiNotConfiguredError when the AssemblyAI key is not set
  * @throws Error on network or API errors
  */
