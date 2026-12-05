@@ -26,6 +26,7 @@ import { DivisionManagementScreen } from '../features/organization/screens/Divis
 import { Division, DivisionMember } from '../features/organization/types/division';
 
 import { DashboardHomeScreen } from '../features/dashboard/screens/DashboardHomeScreen';
+import { AlbumScreen } from '../features/album/screens/AlbumScreen';
 import { CalendarScreen } from '../features/calendar/screens/CalendarScreen';
 import { CalendarEvent } from '../features/calendar/types';
 import { DivisionMembersScreen } from '../features/organization/screens/DivisionMembersScreen';
@@ -80,6 +81,7 @@ type ActiveView =
   | 'task-details'
   | 'divisions'
   | 'calendar'
+  | 'album'
   | 'budgeting'
   | 'budgeting-add-expense'
   | 'rundown-list'
@@ -327,8 +329,6 @@ export function RootFlow() {
     return <SplashScreen />;
   }
 
-  // A recovery session is also "authenticated"; keep the auth tree mounted while
-  // the user finishes the OTP reset so the password sheet is not unmounted.
   if (!auth.isAuthenticated || auth.isRecovering) {
     return (
       <View style={styles.root}>
@@ -459,6 +459,16 @@ export function RootFlow() {
           onOpenInvites={() => setIsInvitesModalVisible(true)}
           onOpenDivisions={() => setActiveView('divisions')}
           onOpenTasks={() => setActiveView('organization-tasks')}
+          onOpenAlbum={() => setActiveView('album')}
+        />
+      )}
+
+      {activeView === 'album' && selectedOrg && (
+        <AlbumScreen
+          organizationId={selectedOrg.id}
+          divisionId={selectedOrg.divisionId}
+          role={selectedOrg.role}
+          onBack={() => setActiveView('dashboard')}
         />
       )}
 
@@ -567,7 +577,7 @@ export function RootFlow() {
               ),
             );
           }}
-                    onRemoveMember={async (memberId) => {
+          onRemoveMember={async (memberId) => {
             if (!isExecutive) {
               showToast(
                 'error',
@@ -718,7 +728,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2D. Calendar Screen */}
       {activeView === 'calendar' && selectedOrg && (
         <CalendarScreen
           organizationId={selectedOrg.id}
@@ -736,7 +745,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2E. Budgeting Screen */}
       {(activeView === 'budgeting' || activeView === 'budgeting-add-expense') && selectedOrg && (
         <BudgetingScreen
           organizationId={selectedOrg.id}
@@ -766,7 +774,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2G. Rundown Details Screen */}
       {activeView === 'rundown-details' && selectedOrg && selectedRundown && (
         <RundownDetailsScreen
           organizationId={selectedOrg.id}
@@ -777,7 +784,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2H. Edit Rundown Screen */}
       {activeView === 'rundown-edit' && selectedOrg && (isExecutive || (isCoordinator && !selectedRundown)) && (
         <EditRundownScreen
           organizationId={selectedOrg.id}
@@ -790,7 +796,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2I. Select Rundown Screen (attach to Calendar event) */}
       {activeView === 'rundown-select' && selectedOrg && isExecutive && selectedCalendarEvent && (
         <SelectRundownScreen
           organizationId={selectedOrg.id}
@@ -862,7 +867,6 @@ export function RootFlow() {
         />
       )}
 
-      {/* 2J. Notifications Screen */}
       {activeView === 'notifications' && selectedOrg && (
         <NotificationScreen
           organizationId={selectedOrg.id}

@@ -28,6 +28,7 @@ interface DashboardHomeScreenProps {
   onOpenNotes: () => void;
   onOpenNotifications: () => void;
   onOpenTasks: () => void;
+  onOpenAlbum: () => void;
 }
 
 export function DashboardHomeScreen({
@@ -44,6 +45,7 @@ export function DashboardHomeScreen({
   onOpenNotes,
   onOpenNotifications,
   onOpenTasks,
+  onOpenAlbum,
 }: DashboardHomeScreenProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -325,20 +327,40 @@ export function DashboardHomeScreen({
             </View>
             <Text style={styles.quickAccessLabel}>Tasks</Text>
           </TouchableOpacity>
-          <TouchableOpacity
+                    <TouchableOpacity
             style={styles.quickAccessItem}
-            onPress={onOpenDivisions}
+            onPress={onOpenAlbum}
             activeOpacity={0.75}
           >
             <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
               <Svg width={22} height={22} viewBox="0 0 24 24">
-                <Circle cx="9" cy="7" r="4" stroke={colors.primary} strokeWidth={1.8} fill="none" />
-                <Path d="M2 19C2 15.5 5 13.5 9 13.5C13 13.5 16 15.5 16 19" stroke={colors.primary} strokeWidth={1.8} fill="none" strokeLinecap="round" />
-                <Circle cx="18" cy="8" r="3" stroke={colors.primary} strokeWidth={1.6} fill="none" />
-                <Path d="M17 14C19 14.5 21 15.5 21 18" stroke={colors.primary} strokeWidth={1.6} fill="none" strokeLinecap="round" />
+                <Rect
+                  x="3"
+                  y="4"
+                  width="18"
+                  height="16"
+                  rx="2"
+                  stroke={colors.primary}
+                  strokeWidth={1.8}
+                  fill="none"
+                />
+                <Circle
+                  cx="8.5"
+                  cy="9"
+                  r="1.5"
+                  fill={colors.primary}
+                />
+                <Path
+                  d="M21 15L16 10L5 20"
+                  stroke={colors.primary}
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
               </Svg>
             </View>
-            <Text style={styles.quickAccessLabel}>Divisions</Text>
+            <Text style={styles.quickAccessLabel}>Album</Text>
           </TouchableOpacity>
         </View>
 
