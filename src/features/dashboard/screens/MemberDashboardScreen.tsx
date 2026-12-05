@@ -75,12 +75,11 @@ export function MemberDashboardScreen(props: MemberDashboardScreenProps) {
       setIsLoading(true);
       const now = new Date();
       const [taskResult, eventResult, announcementResult] = await Promise.all([
-        supabase
-          .from('tasks')
-          .select('id, title, status, due_at')
+                supabase
+          .from('task_assignees')
+          .select('status, tasks(id, title, due_at)')
           .eq('organization_id', props.organizationId)
-          .eq('assignee_user_id', props.userId)
-          .order('due_at', { ascending: true, nullsFirst: false }),
+          .eq('user_id', props.userId),
         supabase
           .from('events')
           .select('id, title, start_at, division_id')
@@ -106,7 +105,24 @@ export function MemberDashboardScreen(props: MemberDashboardScreenProps) {
         );
         return;
       }
-      setTasks((taskResult.data ?? []) as MemberTaskSummary[]);
+            // Each row is this person's own status for a task (status is per recipient).
+      const myTasks: MemberTaskSummary[] = [];
+      (taskResult.data ?? []).forEach((row) => {
+        const task = Array.isArray(row.tasks) ? row.tasks[0] : row.tasks;
+        if (!task) return;
+        myTasks.push({
+          id: task.id as string,
+          title: task.title as string,
+          status: row.status as TaskStatus,
+          due_at: (task.due_at as string | null) ?? null,
+        });
+      });
+      myTasks.sort((a, b) => {
+        if (!a.due_at) return b.due_at ? 1 : 0;
+        if (!b.due_at) return -1;
+        return a.due_at.localeCompare(b.due_at);
+      });
+      setTasks(myTasks);
       setEvents((eventResult.data ?? []) as MemberEventSummary[]);
       setAnnouncements((announcementResult.data ?? []) as AnnouncementSummary[]);
     };

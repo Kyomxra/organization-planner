@@ -37,7 +37,11 @@ import { EditRundownScreen } from '../features/rundown/screens/EditRundownScreen
 import { SelectRundownScreen } from '../features/rundown/screens/SelectRundownScreen';
 import { NotesListScreen } from '../features/notes/screens/NotesListScreen';
 import { NewNoteScreen } from '../features/notes/screens/NewNoteScreen';
+import { VoiceNoteScreen } from '../features/notes/screens/VoiceNoteScreen';
+import { VoiceNoteReviewScreen } from '../features/notes/screens/VoiceNoteReviewScreen';
+import { NoteTypeModal } from '../features/notes/components/NoteTypeModal';
 import { NoteItem } from '../features/notes/types';
+import type { VoiceNoteSummary } from '../features/notes/services/aiVoiceNoteService';
 import { NotificationScreen } from '../features/notifications/screens/NotificationScreen';
 import { ProfileScreen } from '../features/profile/screens/ProfileScreen';
 import { DivisionTasksScreen } from '../features/tasks/screens/DivisionTasksScreen';
@@ -90,6 +94,8 @@ type ActiveView =
   | 'rundown-select'
   | 'notes-list'
   | 'notes-new'
+  | 'notes-voice'
+  | 'notes-voice-review'
   | 'notifications'
   | 'profile';
 
@@ -106,6 +112,9 @@ export function RootFlow() {
   const [selectedTask, setSelectedTask] = useState<DivisionTask | null>(null);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
   const [assignedDivisionName, setAssignedDivisionName] = useState('');
+  const [showNoteTypeModal, setShowNoteTypeModal] = useState(false);
+  const [voiceNoteSummary, setVoiceNoteSummary] = useState<VoiceNoteSummary | null>(null);
+  const [voiceNoteTranscript, setVoiceNoteTranscript] = useState('');
 
   const selectedOrg = org.selectedOrg;
 
@@ -199,7 +208,10 @@ export function RootFlow() {
       return;
     }
 
-    if (activeView === 'notes-new' && isMember) {
+    if (
+      (activeView === 'notes-new' || activeView === 'notes-voice' || activeView === 'notes-voice-review')
+      && isMember
+    ) {
       setActiveView('notes-list');
     }
   }, [activeView, isCoordinator, isExecutive, isMember, selectedRundown]);
@@ -212,6 +224,9 @@ export function RootFlow() {
     setSelectedCalendarEvent(null);
     setSelectedTask(null);
     setEditingNote(null);
+    setShowNoteTypeModal(false);
+    setVoiceNoteSummary(null);
+    setVoiceNoteTranscript('');
     setIsInvitesModalVisible(false);
   }, [auth.isAuthenticated, auth.isRecovering]);
 
@@ -837,13 +852,48 @@ export function RootFlow() {
           role={noteRole}
           divisionId={selectedOrg?.divisionId}
           onBack={() => setActiveView('dashboard')}
-          onOpenNewNote={() => {
-            setEditingNote(null);
-            navigateTo('notes-new');
-          }}
+          onOpenNoteType={() => setShowNoteTypeModal(true)}
           onOpenEditNote={(note) => {
             setEditingNote(note);
             navigateTo('notes-new');
+          }}
+        />
+      )}
+
+      {activeView === 'notes-voice' && selectedOrg && !isMember && (
+        <VoiceNoteScreen
+          organizationId={selectedOrg.id}
+          role={noteRole}
+          divisionId={selectedOrg.divisionId}
+          divisionName={assignedDivisionName}
+          organizationName={selectedOrg.name}
+          onBack={() => setActiveView('notes-list')}
+          onNoteGenerated={(summary, transcript) => {
+            setVoiceNoteSummary(summary);
+            setVoiceNoteTranscript(transcript);
+            setActiveView('notes-voice-review');
+          }}
+        />
+      )}
+
+      {activeView === 'notes-voice-review' && selectedOrg && voiceNoteSummary && !isMember && (
+        <VoiceNoteReviewScreen
+          organizationId={selectedOrg.id}
+          role={noteRole}
+          divisionId={selectedOrg.divisionId}
+          divisionName={assignedDivisionName}
+          organizationName={selectedOrg.name}
+          summary={voiceNoteSummary}
+          transcript={voiceNoteTranscript}
+          onBack={() => {
+            setVoiceNoteSummary(null);
+            setVoiceNoteTranscript('');
+            setActiveView('notes-list');
+          }}
+          onSaved={() => {
+            setVoiceNoteSummary(null);
+            setVoiceNoteTranscript('');
+            setActiveView('notes-list');
           }}
         />
       )}
@@ -977,6 +1027,22 @@ export function RootFlow() {
         visible={isInvitesModalVisible && isExecutive}
         organizationId={selectedOrg?.id ?? ''}
         onClose={() => setIsInvitesModalVisible(false)}
+      />
+
+      <NoteTypeModal
+        visible={showNoteTypeModal && !isMember}
+        onClose={() => setShowNoteTypeModal(false)}
+        onSelectManual={() => {
+          setShowNoteTypeModal(false);
+          setEditingNote(null);
+          navigateTo('notes-new');
+        }}
+        onSelectVoice={() => {
+          setShowNoteTypeModal(false);
+          setVoiceNoteSummary(null);
+          setVoiceNoteTranscript('');
+          navigateTo('notes-voice');
+        }}
       />
 
       <ToastHost />

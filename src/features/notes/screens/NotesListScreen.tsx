@@ -21,7 +21,7 @@ interface NotesListScreenProps {
   role?: 'executive' | 'coordinator' | 'member';
   divisionId?: string | null;
   onBack: () => void;
-  onOpenNewNote: () => void;
+  onOpenNoteType: () => void;
   onOpenEditNote: (note: NoteItem) => void;
 }
 
@@ -42,7 +42,7 @@ export function NotesListScreen({
   role = 'executive',
   divisionId = null,
   onBack,
-  onOpenNewNote,
+  onOpenNoteType,
   onOpenEditNote,
 }: NotesListScreenProps) {
   const { colors } = useAppTheme();
@@ -425,7 +425,7 @@ export function NotesListScreen({
       {role !== 'member' && (
         <TouchableOpacity
           style={styles.fab}
-          onPress={onOpenNewNote}
+          onPress={onOpenNoteType}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Create note"

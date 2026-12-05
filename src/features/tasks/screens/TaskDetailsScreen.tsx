@@ -1,5 +1,4 @@
-
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMemo } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -8,7 +7,9 @@ import type { ThemeColors } from '../../../theme/ThemeContext';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
 import { supabase } from '../../../lib/supabase';
 import { showMessage, showToast } from '../../auth/utils/feedback';
-import { DivisionPerson, DivisionTask, TaskPriority, TaskStatus } from '../types';
+import { DivisionTask, TaskAssigneeInfo, TaskPriority, TaskStatus } from '../types';
+import { PickerPerson, TaskAssigneePicker } from '../components/TaskAssigneePicker';
+import { loadTaskAssignments } from '../lib/taskAssignments';
 
 interface TaskDetailsScreenProps {
   organizationId: string;
@@ -82,12 +83,22 @@ export function TaskDetailsScreen({
   const [instructions, setInstructions] = useState(task?.instructions ?? '');
   const [dueDate, setDueDate] = useState(task?.due_at?.slice(0, 10) ?? '');
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'medium');
-  const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'pending');
-  const [memberProgress, setMemberProgress] = useState(task?.progress_update ?? '');
-  const [assigneeId, setAssigneeId] = useState(task?.assignee_user_id ?? '');
-  const [taskDivisionId, setTaskDivisionId] = useState(task?.division_id ?? divisionId ?? '');
+  const [status, setStatus] = useState<TaskStatus>(task?.my_status ?? task?.status ?? 'pending');
+  const [memberProgress, setMemberProgress] = useState(task?.my_progress_update ?? task?.progress_update ?? '');
+  const primaryDivisionId = task?.division_id ?? divisionId ?? '';
   const [divisions, setDivisions] = useState<Array<{ id: string; name: string }>>([]);
-  const [members, setMembers] = useState<DivisionPerson[]>([]);
+  const [selectedDivisionIds, setSelectedDivisionIds] = useState<string[]>(
+    primaryDivisionId ? [primaryDivisionId] : [],
+  );
+  const [wholeDivisionIds, setWholeDivisionIds] = useState<string[]>([]);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [peopleByDivision, setPeopleByDivision] = useState<Record<string, PickerPerson[]>>({});
+  const [assignments, setAssignments] = useState<{
+    assignees: TaskAssigneeInfo[];
+    completedCount: number;
+    totalCount: number;
+  } | null>(null);
+  const loadedDivisionIds = useRef(new Set<string>());
   const [isSaving, setIsSaving] = useState(false);
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);
 
@@ -139,90 +150,257 @@ export function TaskDetailsScreen({
     calendarMonth.getMonth()
   );
 
-  const loadMembers = useCallback(async () => {
-    if (!taskDivisionId) {
-      setMembers([]);
-      return;
-    }
-
-    const { data: membershipRows, error } = await supabase
-      .from('organization_members')
-      .select('id, user_id, role')
-      .eq('organization_id', organizationId)
-      .eq('division_id', taskDivisionId)
-      .eq('status', 'active')
-      .eq('role', 'member');
-
-    if (error) {
-      showMessage('Could not load division members', error.message);
-      return;
-    }
-
-    const userIds = (membershipRows ?? []).map((row) => row.user_id);
-
-    const { data: profiles, error: profilesError } = userIds.length
-      ? await supabase
-          .from('profiles')
-          .select('id, full_name, email')
-          .in('id', userIds)
-      : { data: [], error: null };
-
-    if (profilesError) {
-      showMessage('Could not load division member profiles', profilesError.message);
-      return;
-    }
-
-    const profileById = new Map(
-      (profiles ?? []).map((profile) => [profile.id, profile])
-    );
-
-    setMembers((membershipRows ?? []).map((row) => {
-      const profile = profileById.get(row.user_id);
-
-      return {
-        membershipId: row.id,
-        userId: row.user_id,
-        name: profile?.full_name || profile?.email || 'Member',
-        email: profile?.email ?? '',
-        role: 'member' as const,
-        assignedTasks: 0,
-        completedTasks: 0,
-      };
-    }));
-  }, [organizationId, taskDivisionId]);
-
+  // Recipients and covered divisions of an existing task.
   useEffect(() => {
-    if (!readOnly) void loadMembers();
-  }, [loadMembers, readOnly]);
-
-  useEffect(() => {
-    if (!canChooseDivision) return;
-
+    if (!task) return;
     let active = true;
+    const loadAssignments = async () => {
+      const result = await loadTaskAssignments([task.id]);
+      if (!active) return;
+      if (result.error) {
+        showMessage('Could not load task recipients', result.error);
+        return;
+      }
+      const info = result.data.get(task.id);
+      if (!info) return;
+      setAssignments({
+        assignees: info.assignees,
+        completedCount: info.completedCount,
+        totalCount: info.totalCount,
+      });
+      setSelectedUserIds(info.assignees.map((item) => item.userId));
+      setWholeDivisionIds(info.divisions.filter((item) => item.includeAll).map((item) => item.id));
+      if (canChooseDivision) {
+        setSelectedDivisionIds((current) => [
+          ...new Set([...current, ...info.divisions.map((item) => item.id)]),
+        ]);
+      }
+      if (memberMode) {
+        const { data: authData } = await supabase.auth.getUser();
+        const mine = info.assignees.find((item) => item.userId === authData.user?.id);
+        if (active && mine) {
+          setStatus(mine.status);
+          setMemberProgress(mine.progressUpdate);
+        }
+      }
+    };
+    void loadAssignments().catch((error: unknown) => {
+      if (active) {
+        showMessage(
+          'Could not load task recipients',
+          error instanceof Error ? error.message : 'Could not connect to Supabase.',
+        );
+      }
+    });
+    return () => { active = false; };
+  }, [task?.id, canChooseDivision, memberMode]);
 
+  // All divisions of the organization (names for the picker).
+  useEffect(() => {
+    if (readOnly || (memberMode && task)) return;
+    let active = true;
     const loadDivisions = async () => {
       const { data, error } = await supabase
         .from('divisions')
         .select('id, name')
         .eq('organization_id', organizationId)
         .order('name');
-
       if (!active) return;
-
       if (error) {
         showMessage('Could not load divisions', error.message);
         return;
       }
-
       setDivisions(data ?? []);
     };
-
     void loadDivisions();
+    return () => { active = false; };
+  }, [organizationId, readOnly, memberMode, task]);
 
-    return () => {
-      active = false;
+  // Members and coordinators of every selected division (loaded once per division).
+  useEffect(() => {
+    if (readOnly || (memberMode && task)) return;
+    const missing = selectedDivisionIds.filter((id) => !loadedDivisionIds.current.has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => loadedDivisionIds.current.add(id));
+    const loadPeople = async () => {
+      const { data: rows, error } = await supabase
+        .from('organization_members')
+        .select('user_id, role, division_id')
+        .eq('organization_id', organizationId)
+        .in('division_id', missing)
+        .eq('status', 'active')
+        .in('role', ['member', 'coordinator']);
+      if (error) {
+        missing.forEach((id) => loadedDivisionIds.current.delete(id));
+        showMessage('Could not load division members', error.message);
+        return;
+      }
+      const userIds = [...new Set((rows ?? []).map((row) => row.user_id as string))];
+      const { data: profiles, error: profilesError } = userIds.length
+        ? await supabase.from('profiles').select('id, full_name, email').in('id', userIds)
+        : { data: [], error: null };
+      if (profilesError) {
+        missing.forEach((id) => loadedDivisionIds.current.delete(id));
+        showMessage('Could not load division member profiles', profilesError.message);
+        return;
+      }
+      const profileById = new Map((profiles ?? []).map((profile) => [profile.id as string, profile]));
+      setPeopleByDivision((current) => {
+        const next = { ...current };
+        missing.forEach((divisionId) => {
+          next[divisionId] = (rows ?? [])
+            .filter((row) => row.division_id === divisionId)
+            .map((row) => {
+              const profile = profileById.get(row.user_id as string);
+              return {
+                userId: row.user_id as string,
+                name: profile?.full_name || profile?.email || 'Member',
+                email: profile?.email ?? '',
+                role: row.role as PickerPerson['role'],
+              };
+            })
+            .sort((a, b) => a.name.localeCompare(b.name));
+        });
+        return next;
+      });
     };
-  }, [canChooseDivision, organizationId]);
+    void loadPeople().catch((error: unknown) => {
+      missing.forEach((id) => loadedDivisionIds.current.delete(id));
+      showMessage(
+        'Could not load division members',
+        error instanceof Error ? error.message : 'Could not connect to Supabase.',
+      );
+    });
+  }, [selectedDivisionIds, organizationId, readOnly, memberMode, task]);
+
+  const toggleDivision = (id: string) => {
+    if (selectedDivisionIds.includes(id)) {
+      const people = new Set((peopleByDivision[id] ?? []).map((person) => person.userId));
+      setSelectedDivisionIds((current) => current.filter((item) => item !== id));
+      setWholeDivisionIds((current) => current.filter((item) => item !== id));
+      setSelectedUserIds((current) => current.filter((userId) => !people.has(userId)));
+    } else {
+      setSelectedDivisionIds((current) => [...current, id]);
+    }
+  };
+
+  const toggleWholeDivision = (id: string) => {
+    if (wholeDivisionIds.includes(id)) {
+      // Turning "whole division" off keeps everyone selected, so nothing changes unexpectedly.
+      const people = (peopleByDivision[id] ?? []).map((person) => person.userId);
+      setWholeDivisionIds((current) => current.filter((item) => item !== id));
+      setSelectedUserIds((current) => [...new Set([...current, ...people])]);
+    } else {
+      setWholeDivisionIds((current) => [...current, id]);
+    }
+  };
+
+  const toggleRole = (id: string, role: PickerPerson['role']) => {
+    const ids = (peopleByDivision[id] ?? []).filter((person) => person.role === role).map((person) => person.userId);
+    setSelectedUserIds((current) => (
+      ids.every((userId) => current.includes(userId))
+        ? current.filter((userId) => !ids.includes(userId))
+        : [...new Set([...current, ...ids])]
+    ));
+  };
+
+  const toggleUser = (userId: string) => {
+    setSelectedUserIds((current) => (
+      current.includes(userId) ? current.filter((item) => item !== userId) : [...current, userId]
+    ));
+  };
+
+  // Writes divisions and recipients to Supabase. Returns an error message or null.
+  const syncAssignments = async (taskId: string, mainDivisionId: string): Promise<string | null> => {
+    const wholeSet = new Set(wholeDivisionIds);
+
+    const { data: existingDivisions, error: divisionError } = await supabase
+      .from('task_divisions')
+      .select('division_id, include_all')
+      .eq('task_id', taskId);
+    if (divisionError) return divisionError.message;
+    const existingDivisionMap = new Map(
+      (existingDivisions ?? []).map((row) => [row.division_id as string, Boolean(row.include_all)]),
+    );
+
+    // Coordinators may only change their own (main) division.
+    const editableDivisionIds = canChooseDivision
+      ? selectedDivisionIds
+      : selectedDivisionIds.filter((id) => id === mainDivisionId);
+    for (const divisionId of editableDivisionIds) {
+      const wanted = wholeSet.has(divisionId);
+      if (!existingDivisionMap.has(divisionId)) {
+        const { error } = await supabase
+          .from('task_divisions')
+          .insert({ task_id: taskId, division_id: divisionId, include_all: wanted });
+        if (error) return error.message;
+      } else if (existingDivisionMap.get(divisionId) !== wanted) {
+        const { error } = await supabase
+          .from('task_divisions')
+          .update({ include_all: wanted })
+          .eq('task_id', taskId)
+          .eq('division_id', divisionId);
+        if (error) return error.message;
+      }
+    }
+
+    if (canChooseDivision) {
+      for (const divisionId of existingDivisionMap.keys()) {
+        if (selectedDivisionIds.includes(divisionId) || divisionId === mainDivisionId) continue;
+        const { error: removeRowsError } = await supabase
+          .from('task_assignees')
+          .delete()
+          .eq('task_id', taskId)
+          .eq('division_id', divisionId);
+        if (removeRowsError) return removeRowsError.message;
+        const { error: removeDivisionError } = await supabase
+          .from('task_divisions')
+          .delete()
+          .eq('task_id', taskId)
+          .eq('division_id', divisionId);
+        if (removeDivisionError) return removeDivisionError.message;
+      }
+    }
+
+    // Individual recipients. Rows of people who are not listed (for example, no longer active)
+    // are left alone.
+    const { data: rows, error: rowsError } = await supabase
+      .from('task_assignees')
+      .select('user_id, division_id, via_division_id')
+      .eq('task_id', taskId);
+    if (rowsError) return rowsError.message;
+    const existingRows = rows ?? [];
+    const listedUserIds = new Set(
+      Object.values(peopleByDivision).flat().map((person) => person.userId),
+    );
+    const selected = new Set(selectedUserIds);
+    const existingUserIds = new Set(existingRows.map((row) => row.user_id as string));
+
+    const toAdd = selectedUserIds.filter((userId) => listedUserIds.has(userId) && !existingUserIds.has(userId));
+    const toRemove = existingRows
+      .filter((row) => (
+        listedUserIds.has(row.user_id as string)
+        && !selected.has(row.user_id as string)
+        && !(row.via_division_id && wholeSet.has(row.via_division_id as string))
+      ))
+      .map((row) => row.user_id as string);
+
+    if (toAdd.length) {
+      const { error } = await supabase
+        .from('task_assignees')
+        .insert(toAdd.map((userId) => ({ task_id: taskId, user_id: userId })));
+      if (error) return error.message;
+    }
+    if (toRemove.length) {
+      const { error } = await supabase
+        .from('task_assignees')
+        .delete()
+        .eq('task_id', taskId)
+        .in('user_id', toRemove);
+      if (error) return error.message;
+    }
+    return null;
+  };
 
   const save = async () => {
     if (readOnly) return;
@@ -247,8 +425,8 @@ export function TaskDetailsScreen({
       return;
     }
 
-    if (!taskDivisionId) {
-      showMessage('Division required', 'Choose a division for this task.');
+    if (!selectedDivisionIds.length) {
+      showMessage('Division required', 'Choose at least one division for this task.');
       return;
     }
 
@@ -265,16 +443,17 @@ export function TaskDetailsScreen({
 
     setIsSaving(true);
 
+    // The main division is the one the task was created with. Status is calculated from
+    // the recipients, and recipients are saved separately (task_assignees).
+    const mainDivisionId = task?.division_id ?? selectedDivisionIds[0];
     const taskData = {
       organization_id: organizationId,
-      division_id: taskDivisionId,
+      division_id: mainDivisionId,
       title: title.trim(),
       description: description.trim(),
       instructions: instructions.trim(),
       due_at: dueDate || null,
       priority,
-      status,
-      assignee_user_id: assigneeId || null,
     };
 
     const result = task
@@ -290,18 +469,30 @@ export function TaskDetailsScreen({
           .select('id')
           .single();
 
-    setIsSaving(false);
-
     if (result.error) {
+      setIsSaving(false);
       showToast('error', 'Could not save task', result.error.message);
       return;
     }
 
     if (!result.data) {
+      setIsSaving(false);
       showToast(
         'error',
         'Could not save task',
         'You may not have permission to change this task.'
+      );
+      return;
+    }
+
+    const assignmentError = await syncAssignments(result.data.id as string, mainDivisionId);
+    setIsSaving(false);
+
+    if (assignmentError) {
+      showToast(
+        'error',
+        'Task saved, but recipients were not saved',
+        assignmentError,
       );
       return;
     }
@@ -332,14 +523,14 @@ export function TaskDetailsScreen({
     setIsSaving(true);
 
     const { data, error } = await supabase
-      .from('tasks')
+      .from('task_assignees')
       .update({
         status,
         progress_update: memberProgress.trim(),
       })
-      .eq('id', task.id)
-      .eq('assignee_user_id', user.id)
-      .select('id')
+      .eq('task_id', task.id)
+      .eq('user_id', user.id)
+      .select('task_id')
       .maybeSingle();
 
     setIsSaving(false);
@@ -367,6 +558,36 @@ export function TaskDetailsScreen({
     onSaved();
   };
 
+  const renderTeamProgress = (title: string) => (
+    <>
+      <Text style={styles.label}>{title}</Text>
+      <View style={styles.progressCard}>
+        {!assignments || !assignments.totalCount ? (
+          <Text style={styles.progressText}>No one is assigned yet.</Text>
+        ) : (
+          <>
+            <Text style={styles.progressCounter}>
+              {assignments.completedCount}/{assignments.totalCount} completed
+            </Text>
+            {assignments.assignees.map((item) => (
+              <View key={item.userId} style={styles.assigneeRow}>
+                <Text style={styles.assigneeName} numberOfLines={1}>{item.name}</Text>
+                <Text
+                  style={[
+                    styles.assigneeStatus,
+                    item.status === 'completed' && styles.assigneeStatusDone,
+                  ]}
+                >
+                  {item.status}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
+      </View>
+    </>
+  );
+
   if (memberMode && task) {
     return (
       <View style={styles.root}>
@@ -389,7 +610,7 @@ export function TaskDetailsScreen({
           <View style={styles.readOnlyCard}>
             <Text style={styles.label}>TASK INFORMATION</Text>
 
-            <Text style={styles.label}>CURRENT STATUS</Text>
+            <Text style={styles.label}>OVERALL TASK STATUS</Text>
             <Text style={styles.readOnlyValue}>{task.status}</Text>
 
             <Text style={styles.label}>PRIORITY</Text>
@@ -409,7 +630,9 @@ export function TaskDetailsScreen({
             </Text>
           </View>
 
-          <Text style={styles.label}>UPDATE TASK STATUS</Text>
+          {renderTeamProgress('TEAM PROGRESS')}
+
+          <Text style={styles.label}>UPDATE MY STATUS</Text>
 
           <View style={styles.chips}>
             {statuses.map((value) => (
@@ -512,8 +735,7 @@ export function TaskDetailsScreen({
               {task.division_name || 'Division'}
             </Text>
 
-            <Text style={styles.label}>ASSIGNED TO</Text>
-            <Text style={styles.readOnlyValue}>{task.assignee_name}</Text>
+            {renderTeamProgress('ASSIGNED TO')}
 
             <Text style={styles.label}>INSTRUCTIONS</Text>
             <Text style={styles.readOnlyDescription}>
@@ -573,38 +795,6 @@ export function TaskDetailsScreen({
           multiline
           placeholder="Additional instructions"
         />
-
-        <Text style={styles.label}>DIVISION</Text>
-
-        {canChooseDivision ? (
-          <View style={styles.chips}>
-            {divisions.map((division) => (
-              <TouchableOpacity
-                key={division.id}
-                style={[
-                  styles.chip,
-                  taskDivisionId === division.id && styles.chipActive,
-                ]}
-                onPress={() => setTaskDivisionId(division.id)}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    taskDivisionId === division.id && styles.chipTextActive,
-                  ]}
-                >
-                  {division.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : (
-          <Text style={styles.readOnlyValue}>
-            {task?.division_id === taskDivisionId
-              ? 'Assigned division'
-              : 'Your assigned division'}
-          </Text>
-        )}
 
         <Text style={styles.label}>DEADLINE</Text>
 
@@ -668,88 +858,21 @@ export function TaskDetailsScreen({
           ))}
         </View>
 
-        <Text style={styles.label}>ASSIGN TO DIVISION MEMBER</Text>
+        <TaskAssigneePicker
+          divisions={divisions}
+          canChooseDivisions={canChooseDivision}
+          lockedDivisionId={task ? task.division_id : primaryDivisionId}
+          selectedDivisionIds={selectedDivisionIds}
+          wholeDivisionIds={wholeDivisionIds}
+          selectedUserIds={selectedUserIds}
+          peopleByDivision={peopleByDivision}
+          onToggleDivision={toggleDivision}
+          onToggleWholeDivision={toggleWholeDivision}
+          onToggleRole={toggleRole}
+          onToggleUser={toggleUser}
+        />
 
-        <TouchableOpacity
-          style={[
-            styles.member,
-            !assigneeId && styles.chipActive,
-          ]}
-          onPress={() => setAssigneeId('')}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              !assigneeId && styles.chipTextActive,
-            ]}
-          >
-            Unassigned
-          </Text>
-        </TouchableOpacity>
-
-        {members.map((member) => (
-          <TouchableOpacity
-            key={member.userId}
-            style={[
-              styles.member,
-              assigneeId === member.userId && styles.chipActive,
-            ]}
-            onPress={() => setAssigneeId(member.userId)}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                assigneeId === member.userId && styles.chipTextActive,
-              ]}
-            >
-              {member.name}
-            </Text>
-
-            <Text
-              style={[
-                styles.memberEmail,
-                assigneeId === member.userId && styles.chipTextActive,
-              ]}
-            >
-              {member.email}
-            </Text>
-          </TouchableOpacity>
-        ))}
-
-        <Text style={styles.label}>STATUS</Text>
-
-        <View style={styles.chips}>
-          {statuses.map((value) => (
-            <TouchableOpacity
-              key={value}
-              style={[
-                styles.chip,
-                status === value && styles.chipActive,
-              ]}
-              onPress={() => setStatus(value)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  status === value && styles.chipTextActive,
-                ]}
-              >
-                {value}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {task?.progress_update ? (
-          <>
-            <Text style={styles.label}>LATEST MEMBER UPDATE</Text>
-            <View style={styles.progressCard}>
-              <Text style={styles.progressText}>
-                {task.progress_update}
-              </Text>
-            </View>
-          </>
-        ) : null}
+        {task ? renderTeamProgress('PROGRESS (EACH RECIPIENT HAS THEIR OWN STATUS)') : null}
 
         <TouchableOpacity
           style={styles.saveButton}
@@ -1052,6 +1175,33 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
       fontSize: 12,
       lineHeight: 18,
+    },
+    progressCounter: {
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: '800',
+      marginBottom: 6,
+    },
+    assigneeRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 4,
+    },
+    assigneeName: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 12,
+      marginRight: 10,
+    },
+    assigneeStatus: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: '700',
+      textTransform: 'capitalize',
+    },
+    assigneeStatusDone: {
+      color: colors.success500,
     },
     title: {
       color: colors.text,

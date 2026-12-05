@@ -7,6 +7,7 @@ import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
 import { DivisionTask, TaskStatus } from '../types';
+import { effectiveStatus, loadTaskAssignments, progressLabel, summarizeAssignees } from '../lib/taskAssignments';
 
 interface DivisionTasksScreenProps {
   organizationId: string;
@@ -42,7 +43,7 @@ export function DivisionTasksScreen({
   const [isPriorityFilterVisible, setIsPriorityFilterVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadTasks = useCallback(async () => {
+    const loadTasks = useCallback(async () => {
     setIsLoading(true);
     let query = supabase
       .from('tasks')
@@ -50,7 +51,23 @@ export function DivisionTasksScreen({
       .eq('organization_id', organizationId)
       .order('due_at', { ascending: true, nullsFirst: false });
     if (assignedToUserId !== undefined) {
-      query = query.eq('assignee_user_id', assignedToUserId);
+      // Member view: tasks where this person is one of the recipients.
+      const { data: recipientRows, error: recipientError } = await supabase
+        .from('task_assignees')
+        .select('task_id')
+        .eq('user_id', assignedToUserId);
+      if (recipientError) {
+        showMessage('Could not load your tasks', recipientError.message);
+        setIsLoading(false);
+        return;
+      }
+      const recipientTaskIds = (recipientRows ?? []).map((row) => row.task_id as string);
+      if (!recipientTaskIds.length) {
+        setTasks([]);
+        setIsLoading(false);
+        return;
+      }
+      query = query.in('id', recipientTaskIds);
     } else if (divisionId) {
       query = query.eq('division_id', divisionId);
     }
@@ -61,43 +78,44 @@ export function DivisionTasksScreen({
       return;
     }
 
-    const userIds = [...new Set((data ?? [])
-      .map((task) => task.assignee_user_id)
-      .filter((id): id is string => Boolean(id)))];
     const divisionIds = [...new Set((data ?? []).map((task) => task.division_id))];
-    const [profileResult, divisionResult] = await Promise.all([
-      userIds.length
-        ? supabase.from('profiles').select('id, full_name, email').in('id', userIds)
-        : Promise.resolve({ data: [], error: null }),
+    const [assignmentResult, divisionResult, authResult] = await Promise.all([
+      loadTaskAssignments((data ?? []).map((task) => task.id as string)),
       divisionIds.length
         ? supabase.from('divisions').select('id, name').in('id', divisionIds)
         : Promise.resolve({ data: [], error: null }),
+      supabase.auth.getUser(),
     ]);
-    if (profileResult.error || divisionResult.error) {
+    if (assignmentResult.error || divisionResult.error) {
       showMessage(
         'Could not load task details',
-        profileResult.error?.message ?? divisionResult.error?.message ?? 'Could not load task details.',
+        assignmentResult.error ?? divisionResult.error?.message ?? 'Could not load task details.',
       );
       setIsLoading(false);
       return;
     }
-    const profileNames = new Map((profileResult.data ?? []).map((profile) => [
-      profile.id,
-      profile.full_name || profile.email || 'Member',
-    ]));
+    const currentUserId = authResult.data.user?.id;
     const divisionNames = new Map((divisionResult.data ?? []).map((division) => [
       division.id,
       division.name,
     ]));
-    setTasks((data ?? []).map((task) => ({
-      ...task,
-      priority: task.priority as DivisionTask['priority'],
-      status: task.status as TaskStatus,
-      division_name: divisionNames.get(task.division_id) ?? 'Division',
-      assignee_name: task.assignee_user_id
-        ? profileNames.get(task.assignee_user_id) ?? 'Member'
-        : 'Unassigned',
-    })));
+    setTasks((data ?? []).map((task) => {
+      const info = assignmentResult.data.get(task.id as string);
+      const mine = info?.assignees.find((item) => item.userId === currentUserId);
+      return {
+        ...task,
+        priority: task.priority as DivisionTask['priority'],
+        status: task.status as TaskStatus,
+        division_name: divisionNames.get(task.division_id) ?? 'Division',
+        assignee_name: summarizeAssignees(info?.assignees ?? []),
+        assignees: info?.assignees ?? [],
+        task_divisions: info?.divisions ?? [],
+        completed_count: info?.completedCount ?? 0,
+        total_count: info?.totalCount ?? 0,
+        my_status: mine?.status,
+        my_progress_update: mine?.progressUpdate,
+      };
+    }));
     setIsLoading(false);
   }, [assignedToUserId, divisionId, organizationId]);
 
@@ -106,7 +124,7 @@ export function DivisionTasksScreen({
   }, [loadTasks]);
 
   const visibleTasks = tasks.filter((task) =>
-    (activeFilter === 'all' || task.status === activeFilter)
+        (activeFilter === 'all' || effectiveStatus(task) === activeFilter)
     && (activePriority === 'all' || task.priority === activePriority)
   );
   const memberView = assignedToUserId !== undefined;
@@ -254,12 +272,18 @@ export function DivisionTasksScreen({
             <TouchableOpacity onPress={() => onOpenTask(task)} activeOpacity={0.75}>
               <Text style={styles.description} numberOfLines={2}>{task.description || 'No description'}</Text>
               <View style={styles.metaRow}>
-                <Text style={styles.meta}>{task.status.toUpperCase()}</Text>
+                                <Text style={styles.meta}>{effectiveStatus(task).toUpperCase()}</Text>
                 <Text style={styles.meta}>{task.due_at ? `Due ${task.due_at}` : 'No deadline'}</Text>
               </View>
-              <Text style={styles.assignee}>{task.division_name}</Text>
-              {!memberView && <Text style={styles.assignee}>Assigned to {task.assignee_name}</Text>}
-              {task.progress_update ? <Text style={styles.progress} numberOfLines={2}>{task.progress_update}</Text> : null}
+              <Text style={styles.assignee}>
+                {(task.task_divisions?.length ?? 0) > 1
+                  ? task.task_divisions?.map((item) => item.name).join(', ')
+                  : task.division_name}
+              </Text>
+              <Text style={styles.assignee}>
+                Assigned to {task.assignee_name}{progressLabel(task) ? `  ·  ${progressLabel(task)}` : ''}
+              </Text>
+              {task.my_progress_update ? <Text style={styles.progress} numberOfLines={2}>{task.my_progress_update}</Text> : null}
             </TouchableOpacity>
           </View>
         ))}

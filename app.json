@@ -7,15 +7,39 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Allow Orbit to use the microphone to record voice notes.",
+        "NSCameraUsageDescription": "Allow Orbit to capture receipt photos for expense scanning.",
+        "NSPhotoLibraryUsageDescription": "Allow Orbit to choose receipt photos from your gallery."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#F6F7FC"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "package": "com.anonymous.organizationplannermobile"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Orbit to use the microphone to record voice notes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Orbit to choose receipt photos from your gallery.",
+          "cameraPermission": "Allow Orbit to capture receipt photos for expense scanning."
+        }
+      ]
     ]
   }
 }
