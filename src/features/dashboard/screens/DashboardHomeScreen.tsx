@@ -156,7 +156,7 @@ export function DashboardHomeScreen({
   const money = (amount: number) => amount.toLocaleString('id-ID');
 
   const roleDisplay = role === 'Participant' ? 'Member' : role;
-  const toolIconColor = '#EDEBFF';
+  const toolIconColor = '#DBEAFE';
 
   const handleQuickAccess = (name: 'Rundown' | 'Notes') => {
     if (name === 'Rundown') {
@@ -734,10 +734,10 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       justifyContent: 'flex-end',
       overflow: 'hidden',
       position: 'relative',
-      backgroundColor: '#6D67E4',
+      backgroundColor: '#2563EB',
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.primaryLight,
+      borderColor: mode === 'dark' ? '#3B82F6' : colors.primaryLight,
       padding: 14,
     },
     quickActionLabel: {

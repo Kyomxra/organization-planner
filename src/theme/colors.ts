@@ -1,38 +1,38 @@
 export const lightColors = {
-  // Iris for buttons, the Orbit mark, and key highlights.
-  primary: '#6D67E4',
-  primaryDark: '#453C67',
-  primaryLight: '#8A86EC',
-  primarySoft: '#EEEDFC',
-  primaryMuted: '#DDDBF8',
+  // Blue for buttons, the Orbit mark, and key highlights.
+  primary: '#2563EB',
+  primaryDark: '#172554',
+  primaryLight: '#3B82F6',
+  primarySoft: '#EFF6FF',
+  primaryMuted: '#DBEAFE',
 
-  // Tide for informational badges and soft icon fills.
-  secondary: '#46C2CB',
-  secondaryDark: '#2A8E96',
-  secondaryLight: '#7ED4DB',
-  secondarySoft: '#E5F6F7',
+  // Lighter blue for informational badges and soft icon fills.
+  secondary: '#0EA5E9',
+  secondaryDark: '#0369A1',
+  secondaryLight: '#38BDF8',
+  secondarySoft: '#E0F2FE',
 
-  accent: '#46C2CB',
-  accentSoft: '#E5F6F7',
+  accent: '#38BDF8',
+  accentSoft: '#EFF6FF',
 
   // Butter for status chips, card accents, and organic shapes.
   highlight: '#F2F7A1',
   highlightSoft: '#F8FBD4',
-  highlightText: '#453C67',
+  highlightText: '#172554',
 
-  // Warm paper, not stark white.
-  background: '#FAF8F2',
-  surface: '#FFFDF7',
-  surfaceSubtle: '#F3EFE4',
-  surfaceHover: '#E9E3D4',
+  // Cool blue-gray surfaces.
+  background: '#F8FAFC',
+  surface: '#FFFFFF',
+  surfaceSubtle: '#F1F5F9',
+  surfaceHover: '#E2E8F0',
 
-  text: '#453C67',
-  textSecondary: '#5C5478',
-  muted: '#7A7394',
-  placeholder: '#9A93AE',
+  text: '#0F172A',
+  textSecondary: '#334155',
+  muted: '#64748B',
+  placeholder: '#94A3B8',
 
-  border: '#E6E0D2',
-  borderSubtle: '#EFEADF',
+  border: '#E2E8F0',
+  borderSubtle: '#F1F5F9',
 
   // Semantic Status Colors
   success: '#059669',       // Refined emerald
@@ -50,8 +50,8 @@ export const lightColors = {
   dangerSoft: '#FEF2F2',    // Pastel rose fill
   dangerText: '#991B1B',
 
-  info: '#46C2CB',
-  infoSoft: '#E5F6F7',
+  info: '#0EA5E9',
+  infoSoft: '#E0F2FE',
 
   // Legacy mappings for backwards compatibility
   informative100: '#F0F9FF',
@@ -78,37 +78,37 @@ export const lightColors = {
   error400: '#DC2626',
   error500: '#B91C1C',
 
-  overlay: 'rgba(69, 60, 103, 0.45)',
+  overlay: 'rgba(15, 23, 42, 0.45)',
 };
 
 export type ThemeColors = { [K in keyof typeof lightColors]: string };
 
 export const darkColors: ThemeColors = {
   ...lightColors,
-  primary: '#8B86F0',
-  primaryDark: '#C9C4E8',
-  primaryLight: '#B0ACF6',
-  primarySoft: '#3A3560',
-  primaryMuted: '#4A4474',
-  secondary: '#46C2CB',
-  secondaryDark: '#7ED4DB',
-  secondaryLight: '#A8E4E8',
-  secondarySoft: '#1E3A3C',
-  accent: '#46C2CB',
-  accentSoft: '#1E3A3C',
+  primary: '#60A5FA',
+  primaryDark: '#1E40AF',
+  primaryLight: '#93C5FD',
+  primarySoft: '#172554',
+  primaryMuted: '#1E3A8A',
+  secondary: '#38BDF8',
+  secondaryDark: '#7DD3FC',
+  secondaryLight: '#BAE6FD',
+  secondarySoft: '#0C2A43',
+  accent: '#38BDF8',
+  accentSoft: '#0C2A43',
   highlight: '#F2F7A1',
   highlightSoft: '#3F4418',
-  highlightText: '#453C67',
-  background: '#241F36',
-  surface: '#2E2844',
-  surfaceSubtle: '#3A3452',
-  surfaceHover: '#463F60',
-  text: '#F7F4EA',
-  textSecondary: '#D9D3E6',
-  muted: '#B7AFC9',
-  placeholder: '#8E86A4',
-  border: '#4A4364',
-  borderSubtle: '#3A3452',
+  highlightText: '#172554',
+  background: '#0B1220',
+  surface: '#111C32',
+  surfaceSubtle: '#1E293B',
+  surfaceHover: '#334155',
+  text: '#F1F5F9',
+  textSecondary: '#CBD5E1',
+  muted: '#94A3B8',
+  placeholder: '#64748B',
+  border: '#334155',
+  borderSubtle: '#1E293B',
   success: '#34D399',
   successLight: '#6EE7B7',
   successSoft: '#052E24',
