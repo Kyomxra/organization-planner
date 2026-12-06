@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMemo } from 'react';
 import {
+  Dimensions,
   Keyboard,
-  KeyboardAvoidingView,
+  type KeyboardEvent,
   Modal,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -29,6 +31,12 @@ const getCalendarDays = (year: number, month: number): Array<number | null> => {
   for (let day = 1; day <= count; day += 1) days.push(day);
   while (days.length % 7 !== 0) days.push(null);
   return days;
+};
+
+type FieldFrame = {
+  measureInWindow: (
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ) => void;
 };
 
 interface NewEventModalProps {
@@ -50,6 +58,12 @@ export function NewEventModal({
 }: NewEventModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { height: windowHeight } = useWindowDimensions();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focusedField = useRef<string | null>(null);
+  const fieldRefs = useRef<Record<string, FieldFrame | null>>({});
+  const scrollY = useRef(0);
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [startDate, setStartDate] = useState(initialDate);
@@ -71,8 +85,30 @@ export function NewEventModal({
       && calendarMonth.getMonth() <= currentMonth.getMonth());
 
   useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const overlap = (event: KeyboardEvent) => {
+      const screenHeight = Dimensions.get('screen').height;
+      const fromTop = screenHeight - event.endCoordinates.screenY;
+      const reported = event.endCoordinates.height;
+      const candidates = [fromTop, reported].filter((value) => value > 0 && value < screenHeight * 0.8);
+      return candidates.length ? Math.max(...candidates) : 0;
+    };
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardInset(overlap(event));
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardInset(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!visible) {
       setDatePickerTarget(null);
+      setKeyboardInset(0);
+      focusedField.current = null;
       return;
     }
     setDatePickerTarget(null);
@@ -99,6 +135,28 @@ export function NewEventModal({
     setEndTime('10:00');
     setNotes('');
   }, [initialDate, initialEvent, visible]);
+
+  const revealField = (field: string) => {
+    focusedField.current = field;
+    const node = fieldRefs.current[field];
+    if (!node) return;
+    requestAnimationFrame(() => {
+      node.measureInWindow((_x, y, _width, height) => {
+        const visibleBottom = Dimensions.get('screen').height - keyboardInset - 28;
+        const overlap = y + height + 20 - visibleBottom;
+        if (overlap > 8) {
+          scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: true });
+        }
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!keyboardInset || !focusedField.current) return;
+    const field = focusedField.current;
+    const timer = setTimeout(() => revealField(field), 60);
+    return () => clearTimeout(timer);
+  }, [keyboardInset]);
 
   const openDatePicker = (target: DatePickerTarget) => {
     Keyboard.dismiss();
@@ -168,6 +226,9 @@ export function NewEventModal({
     if (saved) onClose();
   };
 
+  const screenHeight = Math.max(windowHeight, Dimensions.get('screen').height);
+  const sheetMaxHeight = Math.max(280, screenHeight - keyboardInset - 24);
+
   return (
     <Modal
       visible={visible}
@@ -179,8 +240,18 @@ export function NewEventModal({
     >
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardWrap}>
-          <View style={styles.sheet}>
+        <View style={styles.keyboardWrap}>
+          <View
+            style={[
+              styles.sheet,
+              {
+                maxHeight: sheetMaxHeight,
+                height: keyboardInset > 0 ? sheetMaxHeight : undefined,
+                marginBottom: keyboardInset,
+                paddingBottom: keyboardInset > 0 ? 12 : Platform.OS === 'ios' ? 28 : 16,
+              },
+            ]}
+          >
             {/* Drag Handle */}
             <View style={styles.handle} />
 
@@ -197,7 +268,18 @@ export function NewEventModal({
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <ScrollView
+              ref={scrollRef}
+              style={keyboardInset > 0 ? styles.formScrollOpen : styles.formScroll}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              automaticallyAdjustKeyboardInsets
+              scrollEventThrottle={16}
+              onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+              contentContainerStyle={styles.scrollContent}
+            >
+              <View style={styles.content}>
               {fixedDivisionId ? (
                 <View style={styles.scopeCard}>
                   <Text style={styles.scopeTitle}>DIVISION EVENT</Text>
@@ -206,7 +288,10 @@ export function NewEventModal({
               ) : null}
               {/* Card 1: Title & Description */}
               <View style={styles.card}>
-                <View style={styles.fieldRow}>
+                <View
+                  style={styles.fieldRow}
+                  ref={(node) => { fieldRefs.current.title = node as FieldFrame | null; }}
+                >
                   <Text style={styles.fieldLabel}>Title</Text>
                   <TextInput
                     style={styles.fieldInput}
@@ -214,10 +299,14 @@ export function NewEventModal({
                     onChangeText={setTitle}
                     placeholder="Event title"
                     placeholderTextColor={colors.placeholder}
+                    onFocus={() => revealField('title')}
                   />
                 </View>
                 <View style={styles.divider} />
-                <View style={styles.fieldRow}>
+                <View
+                  style={styles.fieldRow}
+                  ref={(node) => { fieldRefs.current.description = node as FieldFrame | null; }}
+                >
                   <Text style={styles.fieldLabel}>Description</Text>
                   <TextInput
                     style={[styles.fieldInput, styles.fieldInputMulti]}
@@ -226,13 +315,17 @@ export function NewEventModal({
                     placeholder="Event description"
                     placeholderTextColor={colors.placeholder}
                     multiline
+                    onFocus={() => revealField('description')}
                   />
                 </View>
               </View>
 
               {/* Card 2: Date & Time */}
               <View style={styles.card}>
-                <View style={styles.timeRow}>
+                <View
+                  style={styles.timeRow}
+                  ref={(node) => { fieldRefs.current.startTime = node as FieldFrame | null; }}
+                >
                   <Text style={styles.timeLabel}>Start</Text>
                   <View style={styles.timePills}>
                     <TouchableOpacity
@@ -250,11 +343,15 @@ export function NewEventModal({
                       placeholder="HH:MM"
                       autoCapitalize="none"
                       keyboardType="numbers-and-punctuation"
+                      onFocus={() => revealField('startTime')}
                     />
                   </View>
                 </View>
                 <View style={styles.divider} />
-                <View style={styles.timeRow}>
+                <View
+                  style={styles.timeRow}
+                  ref={(node) => { fieldRefs.current.endTime = node as FieldFrame | null; }}
+                >
                   <Text style={styles.timeLabel}>End</Text>
                   <View style={styles.timePills}>
                     <TouchableOpacity
@@ -272,13 +369,17 @@ export function NewEventModal({
                       placeholder="HH:MM"
                       autoCapitalize="none"
                       keyboardType="numbers-and-punctuation"
+                      onFocus={() => revealField('endTime')}
                     />
                   </View>
                 </View>
               </View>
 
               {/* Notes */}
-              <View style={styles.card}>
+              <View
+                style={styles.card}
+                ref={(node) => { fieldRefs.current.notes = node as FieldFrame | null; }}
+              >
                 <View style={styles.notesHeader}>
                   <View style={styles.notesHeaderLeft}>
                     <Svg width={16} height={16} viewBox="0 0 24 24" style={styles.noteIcon}>
@@ -309,11 +410,13 @@ export function NewEventModal({
                   placeholder="Write the notes for participants."
                   placeholderTextColor={colors.placeholder}
                   multiline
+                  onFocus={() => revealField('notes')}
                 />
+              </View>
               </View>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </View>
         {datePickerTarget && (
           <View style={styles.datePickerOverlay}>
             <Pressable
@@ -425,7 +528,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '90%',
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -433,7 +535,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderBottomRightRadius: 0,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     width: '100%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
@@ -478,6 +579,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  formScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  formScrollOpen: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
   },
   content: {
     paddingBottom: 20,

@@ -7,9 +7,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { typography } from '../../../theme/typography';
+import { riseIn, useSpringPill } from '../../../theme/motion';
 import { showMessage, showToast } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
 import { useNotificationChanges } from '../../notifications/hooks/useNotificationChanges';
@@ -53,6 +56,29 @@ export function DashboardHomeScreen({
   const [nextActivity, setNextActivity] = useState<{ title: string; date: string } | null>(null);
   const [budgetSummary, setBudgetSummary] = useState({ income: 0, expenses: 0, pending: 0 });
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const activityRise = useSharedValue(0);
+  const toolsRise = useSharedValue(0);
+  const budgetRise = useSharedValue(0);
+  const activityStyle = useAnimatedStyle(() => ({
+    opacity: activityRise.value,
+    transform: [{ translateY: (1 - activityRise.value) * 12 }],
+  }));
+  const toolsStyle = useAnimatedStyle(() => ({
+    opacity: toolsRise.value,
+    transform: [{ translateY: (1 - toolsRise.value) * 12 }],
+  }));
+  const budgetStyle = useAnimatedStyle(() => ({
+    opacity: budgetRise.value,
+    transform: [{ translateY: (1 - budgetRise.value) * 12 }],
+  }));
+  const tabIndex = activeTab === 'calendar' ? 1 : activeTab === 'divisions' ? 2 : 0;
+  const pill = useSpringPill(tabIndex, 3);
+
+  useEffect(() => {
+    riseIn(activityRise, 40);
+    riseIn(toolsRise, 140);
+    riseIn(budgetRise, 240);
+  }, [activityRise, toolsRise, budgetRise]);
 
   
   // Keep the unread badge live: recount whenever a notification arrives or is read.
@@ -187,7 +213,7 @@ export function DashboardHomeScreen({
             </Svg>
           </TouchableOpacity>
           <View>
-            <Text style={styles.welcomeSub}>Welcome to</Text>
+            <Text style={styles.welcomeSub}>Welcome back,</Text>
             <Text style={styles.orgTitle}>{organizationName}</Text>
           </View>
         </View>
@@ -237,134 +263,87 @@ export function DashboardHomeScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Reminder Next Activity Card */}
+        {/* Next activity */}
+        <Animated.View style={activityStyle}>
         <View style={styles.reminderCard}>
-          <Defs>
-            <LinearGradient id="reminderGradient" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={colors.primary} />
-            <Stop offset="1" stopColor={colors.primaryDark} />
-            </LinearGradient>
-          </Defs>
-          <View style={styles.reminderContent}>
-            {/* Tag */}
-            <View style={styles.reminderTagRow}>
-              <Svg width={14} height={14} viewBox="0 0 24 24" style={styles.alarmIcon}>
-                <Circle cx="12" cy="13" r="8" stroke={colors.surface} strokeWidth={2} fill="none" />
-                <Path d="M12 9V13L15 15" stroke={colors.surface} strokeWidth={2} strokeLinecap="round" />
-                <Path d="M5 3L2 6M19 3L22 6" stroke={colors.surface} strokeWidth={2} strokeLinecap="round" />
-              </Svg>
-              <Text style={styles.reminderTagText}>Reminder Next Activity</Text>
+          <View style={styles.reminderTop}>
+            <View>
+              <Text style={styles.reminderKind}>Next event</Text>
+              <Text style={styles.reminderDate}>
+                {nextActivity?.date ?? 'Nothing scheduled yet'}
+              </Text>
             </View>
-
-            {/* Title & Date */}
-            <Text style={styles.reminderTitle}>
-              {nextActivity?.title ?? 'No upcoming activities'}
-            </Text>
-            <Text style={styles.reminderDate}>
-              {nextActivity?.date ?? 'Create an event in Calendar to see it here.'}
-            </Text>
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusBadgeText}>
+                {budgetSummary.pending > 0 ? 'Needs action' : nextActivity ? 'Coming up' : 'Open'}
+              </Text>
+            </View>
           </View>
-
-          {/* Decorative Background Circles */}
+          <Text style={styles.reminderTitle}>
+            {nextActivity?.title ?? 'No upcoming activities'}
+          </Text>
+          <Text style={styles.reminderHint}>
+            {nextActivity ? 'Opens from Calendar when you are ready.' : 'Add an event in Calendar and it will show here.'}
+          </Text>
           <View style={styles.decorCircle1} />
-          <View style={styles.decorCircle2} />
         </View>
+        </Animated.View>
 
-        {/* Quick Access */}
-        <Text style={styles.sectionHeading}>Quick Access</Text>
+        <Animated.View style={toolsStyle}>
+        <Text style={styles.sectionHeading}>Around the organization</Text>
         <View style={styles.quickAccessGrid}>
-          {/* 1. Rundown */}
-          <TouchableOpacity
-            style={styles.quickAccessItem}
-            onPress={() => handleQuickAccess('Rundown')}
-            activeOpacity={0.75}
-          >
+          <TouchableOpacity style={styles.quickAccessItem} onPress={() => handleQuickAccess('Rundown')} activeOpacity={0.75}>
             <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
               <Svg width={22} height={22} viewBox="0 0 24 24">
-                <Path
-                  d="M9 6H20M9 12H20M9 18H20M4 6V6.01M4 12V12.01M4 18V18.01"
-                  stroke={colors.primary}
-                  strokeWidth={2.4}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                <Path d="M9 6H20M9 12H20M9 18H20M4 6V6.01M4 12V12.01M4 18V18.01" stroke={colors.primary} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
             </View>
-            <Text style={styles.quickAccessLabel}>Rundown</Text>
+            <View style={styles.quickCopy}>
+              <Text style={styles.quickAccessLabel}>Rundown</Text>
+              <Text style={styles.quickAccessHint}>The running order</Text>
+            </View>
           </TouchableOpacity>
-
-          {/* 2. Notes */}
-          <TouchableOpacity
-            style={styles.quickAccessItem}
-            onPress={() => handleQuickAccess('Notes')}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: colors.secondarySoft }]}>
+          <TouchableOpacity style={styles.quickAccessItem} onPress={() => handleQuickAccess('Notes')} activeOpacity={0.75}>
+            <View style={[styles.iconCircle, { backgroundColor: colors.accentSoft }]}>
               <Svg width={22} height={22} viewBox="0 0 24 24">
-                <Path
-                  d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z"
-                  fill="none"
-                  stroke={colors.primary}
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                />
-                <Path d="M14 2V8H20M16 13H8M16 17H8M10 9H8" stroke={colors.primary} strokeWidth={1.8} strokeLinecap="round" />
+                <Path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" fill="none" stroke={colors.secondaryDark} strokeWidth={1.8} strokeLinecap="round" />
+                <Path d="M14 2V8H20M16 13H8M16 17H8M10 9H8" stroke={colors.secondaryDark} strokeWidth={1.8} strokeLinecap="round" />
               </Svg>
             </View>
-            <Text style={styles.quickAccessLabel}>Notes</Text>
+            <View style={styles.quickCopy}>
+              <Text style={styles.quickAccessLabel}>Notes</Text>
+              <Text style={styles.quickAccessHint}>Shared writing</Text>
+            </View>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickAccessItem}
-            onPress={onOpenTasks}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: colors.secondarySoft }]}>
+          <TouchableOpacity style={styles.quickAccessItem} onPress={onOpenTasks} activeOpacity={0.75}>
+            <View style={[styles.iconCircle, { backgroundColor: colors.highlight }]}>
               <Svg width={22} height={22} viewBox="0 0 24 24">
-                <Rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke={colors.primary} strokeWidth={1.8} />
-                <Path d="M8 8H16M8 12H16M8 16H13" stroke={colors.primary} strokeWidth={1.8} strokeLinecap="round" />
+                <Rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke={colors.text} strokeWidth={1.8} />
+                <Path d="M8 8H16M8 12H16M8 16H13" stroke={colors.text} strokeWidth={1.8} strokeLinecap="round" />
               </Svg>
             </View>
-            <Text style={styles.quickAccessLabel}>Tasks</Text>
+            <View style={styles.quickCopy}>
+              <Text style={styles.quickAccessLabel}>Tasks</Text>
+              <Text style={styles.quickAccessHint}>Who is doing what</Text>
+            </View>
           </TouchableOpacity>
-                    <TouchableOpacity
-            style={styles.quickAccessItem}
-            onPress={onOpenAlbum}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
+          <TouchableOpacity style={[styles.quickAccessItem, styles.quickAccessItemLast]} onPress={onOpenAlbum} activeOpacity={0.75}>
+            <View style={[styles.iconCircle, { backgroundColor: colors.accentSoft }]}>
               <Svg width={22} height={22} viewBox="0 0 24 24">
-                <Rect
-                  x="3"
-                  y="4"
-                  width="18"
-                  height="16"
-                  rx="2"
-                  stroke={colors.primary}
-                  strokeWidth={1.8}
-                  fill="none"
-                />
-                <Circle
-                  cx="8.5"
-                  cy="9"
-                  r="1.5"
-                  fill={colors.primary}
-                />
-                <Path
-                  d="M21 15L16 10L5 20"
-                  stroke={colors.primary}
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
+                <Rect x="3" y="4" width="18" height="16" rx="2" stroke={colors.secondaryDark} strokeWidth={1.8} fill="none" />
+                <Circle cx="8.5" cy="9" r="1.5" fill={colors.secondaryDark} />
+                <Path d="M21 15L16 10L5 20" stroke={colors.secondaryDark} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" />
               </Svg>
             </View>
-            <Text style={styles.quickAccessLabel}>Album</Text>
+            <View style={styles.quickCopy}>
+              <Text style={styles.quickAccessLabel}>Album</Text>
+              <Text style={styles.quickAccessHint}>Photos and files</Text>
+            </View>
           </TouchableOpacity>
         </View>
+        </Animated.View>
 
-        {/* Budgeting Card */}
+        <Animated.View style={budgetStyle}>
         <View style={styles.budgetCard}>
           {/* Header Row */}
           <View style={styles.budgetHeader}>
@@ -439,8 +418,8 @@ export function DashboardHomeScreen({
             activeOpacity={0.75}
           >
             <Svg width={14} height={14} viewBox="0 0 24 24" style={styles.warningIcon}>
-              <Circle cx="12" cy="12" r="10" stroke={colors.primary} strokeWidth={2} fill="none" />
-              <Path d="M12 8V12M12 16H12.01" stroke={colors.primary} strokeWidth={2.4} strokeLinecap="round" />
+              <Circle cx="12" cy="12" r="10" stroke={colors.highlightText} strokeWidth={2} fill="none" />
+              <Path d="M12 8V12M12 16H12.01" stroke={colors.highlightText} strokeWidth={2.4} strokeLinecap="round" />
             </Svg>
             <Text style={styles.pendingText}>
               {budgetSummary.pending
@@ -450,27 +429,29 @@ export function DashboardHomeScreen({
             <Text style={styles.pendingChevron}>&gt;</Text>
           </TouchableOpacity>
         </View>
+        </Animated.View>
       </ScrollView>
 
       {/* Bottom Tab Bar */}
       <View style={styles.tabBar}>
-        {/* Home Tab (Active) */}
+        <View style={styles.tabTrack} onLayout={pill.onLayout}>
+        <Animated.View pointerEvents="none" style={[styles.tabPill, { backgroundColor: colors.primarySoft }, pill.style]} />
         <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'home' && styles.tabItemActive]}
+          style={styles.tabItem}
           onPress={() => setActiveTab('home')}
           activeOpacity={0.7}
         >
           <Svg width={20} height={20} viewBox="0 0 24 24">
             <Path
               d="M3 10.5L12 3L21 10.5V20C21 20.6 20.6 21 20 21H4C3.4 21 3 20.6 3 20V10.5Z"
-              fill={activeTab === 'home' ? colors.primary : 'none'}
-              stroke={colors.primary}
+              fill={activeTab === 'home' ? colors.text : 'none'}
+              stroke={activeTab === 'home' ? colors.text : colors.muted}
               strokeWidth={1.8}
               strokeLinejoin="round"
             />
-            <Path d="M9 21V12H15V21" fill={colors.surface} stroke={colors.primary} strokeWidth={1.8} />
+            <Path d="M9 21V12H15V21" fill={colors.surface} stroke={activeTab === 'home' ? colors.text : colors.muted} strokeWidth={1.8} />
           </Svg>
-          <Text style={[styles.tabLabel, styles.tabLabelActive]}>Home</Text>
+          <Text style={[styles.tabLabel, activeTab === 'home' && styles.tabLabelActive]}>Home</Text>
         </TouchableOpacity>
 
         {/* Calendar Tab */}
@@ -506,7 +487,7 @@ export function DashboardHomeScreen({
           </Svg>
           <Text style={styles.tabLabel}>Divisions</Text>
         </TouchableOpacity>
-
+        </View>
       </View>
     </View>
   );
@@ -531,11 +512,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
   },
   backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surface,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
@@ -547,10 +528,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '600',
   },
   orgTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    ...typography.h2,
     color: colors.text,
-    letterSpacing: -0.4,
   },
   headerActions: {
     flexDirection: 'row',
@@ -558,11 +537,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 10,
   },
   headerIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surface,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
@@ -585,92 +564,105 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingBottom: 100,
   },
   reminderCard: {
-    backgroundColor: colors.primary,
-    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: 20,
     overflow: 'hidden',
     position: 'relative',
-    marginBottom: 22,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    marginBottom: 28,
   },
-  reminderContent: {
-    zIndex: 2,
-  },
-  reminderTagRow: {
+  reminderTop: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 16,
   },
-  alarmIcon: {
-    marginRight: 6,
+  reminderKind: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
   },
-  reminderTagText: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+  statusBadge: {
+    backgroundColor: colors.highlight,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  statusBadgeText: {
+    color: colors.highlightText,
+    fontSize: 13,
+    fontWeight: '700',
   },
   reminderTitle: {
-    color: colors.surface,
-    fontSize: 19,
-    fontWeight: '800',
-    marginBottom: 6,
-    letterSpacing: -0.3,
+    ...typography.h2,
+    color: colors.text,
+    marginBottom: 8,
   },
   reminderDate: {
-    color: 'rgba(255, 255, 255, 0.75)',
-    fontSize: 12,
-    fontWeight: '500',
+    color: colors.muted,
+    fontSize: 14,
+    marginTop: 4,
+  },
+  reminderHint: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
   },
   decorCircle1: {
     position: 'absolute',
-    right: -25,
-    bottom: -35,
+    right: -36,
+    bottom: -48,
     width: 140,
     height: 140,
     borderRadius: 70,
-    backgroundColor: 'rgba(255, 255, 255, 0.09)',
-  },
-  decorCircle2: {
-    position: 'absolute',
-    right: 35,
-    top: -45,
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: colors.highlight,
+    opacity: 0.7,
   },
   sectionHeading: {
-    fontSize: 14,
-    fontWeight: '800',
+    ...typography.h3,
     color: colors.text,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   quickAccessGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 24,
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 28,
+    overflow: 'hidden',
   },
   quickAccessItem: {
+    flexDirection: 'row',
     alignItems: 'center',
-    width: '22%',
+    minHeight: 72,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle,
+  },
+  quickAccessItemLast: {
+    borderBottomWidth: 0,
   },
   iconCircle: {
-    width: 54,
-    height: 54,
+    width: 48,
+    height: 48,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginRight: 14,
   },
+  quickCopy: { flex: 1 },
   quickAccessLabel: {
-    fontSize: 11,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.text,
+  },
+  quickAccessHint: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 2,
   },
   disabledQuickAccessIcon: {
     backgroundColor: colors.surfaceSubtle,
@@ -680,14 +672,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   budgetCard: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: 24,
     padding: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: colors.text,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
   },
   budgetHeader: {
     flexDirection: 'row',
@@ -783,8 +771,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   viewDetailsBtn: {
     flex: 1,
-    height: 42,
-    borderRadius: 12,
+    minHeight: 48,
+    borderRadius: 999,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -797,15 +785,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   addReceiptBtn: {
     flex: 1.2,
     flexDirection: 'row',
-    height: 42,
-    borderRadius: 12,
+    minHeight: 48,
+    borderRadius: 999,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 2,
   },
   receiptIcon: {
     marginRight: 6,
@@ -818,10 +802,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   pendingNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.warning100,
-    borderRadius: 10,
+    backgroundColor: colors.highlight,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    minHeight: 48,
   },
   warningIcon: {
     marginRight: 8,
@@ -830,46 +814,59 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '600',
-    color: colors.warning500,
+    color: colors.highlightText,
   },
   pendingChevron: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.warning500,
+    color: colors.highlightText,
     marginLeft: 4,
   },
   tabBar: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 64,
+    bottom: 16,
+    left: 16,
+    right: 16,
+    height: 72,
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
+  },
+  tabTrack: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tabPill: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 0,
+    borderRadius: 28,
   },
   tabItem: {
+    flex: 1,
+    zIndex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 56,
     paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  tabItemActive: {
-    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    borderRadius: 28,
   },
   tabLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.muted,
     marginTop: 3,
   },
   tabLabelActive: {
-    color: colors.primary,
-    fontWeight: '800',
+    color: colors.text,
+    fontWeight: '700',
   },
 });

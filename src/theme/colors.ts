@@ -1,36 +1,38 @@
 export const lightColors = {
-  // Brand Primary: Deep Royal Navy / Sapphire (Authoritative, modern, premium executive vibe)
-  primary: '#1E40AF',       // Deep royal blue
-  primaryDark: '#172554',   // Midnight navy
-  primaryLight: '#3B82F6',  // Cobalt accent
-  primarySoft: '#EFF6FF',   // Subtle icy tint
-  primaryMuted: '#DBEAFE',  // Border / subtle background
+  // Iris for buttons, the Orbit mark, and key highlights.
+  primary: '#6D67E4',
+  primaryDark: '#453C67',
+  primaryLight: '#8A86EC',
+  primarySoft: '#EEEDFC',
+  primaryMuted: '#DDDBF8',
 
-  // Brand Secondary: Modern Indigo-Violet (Sleek tech accent, complements deep royal)
-  secondary: '#4F46E5',     // Modern indigo
-  secondaryDark: '#3730A3', // Deep indigo
-  secondaryLight: '#818CF8',// Soft lavender
-  secondarySoft: '#EEF2FF', // Very light indigo wash
+  // Tide for informational badges and soft icon fills.
+  secondary: '#46C2CB',
+  secondaryDark: '#2A8E96',
+  secondaryLight: '#7ED4DB',
+  secondarySoft: '#E5F6F7',
 
-  // Accent: Cyan-Teal highlight for badges and active states
-  accent: '#0EA5E9',
-  accentSoft: '#F0F9FF',
+  accent: '#46C2CB',
+  accentSoft: '#E5F6F7',
 
-  // Surfaces & Backgrounds: Ultra-clean slate modern neutrals
-  background: '#F8FAFC',    // Modern slate white (replaces dull gray)
-  surface: '#FFFFFF',       // Pure white card surfaces
-  surfaceSubtle: '#F1F5F9', // Elevated subtle surface
-  surfaceHover: '#E2E8F0',  // Pressed state
+  // Butter for status chips, card accents, and organic shapes.
+  highlight: '#F2F7A1',
+  highlightSoft: '#F8FBD4',
+  highlightText: '#453C67',
 
-  // Typography & Content
-  text: '#0F172A',          // High-contrast deep slate text
-  textSecondary: '#334155', // Body secondary text
-  muted: '#64748B',         // Subtle guide / metadata text
-  placeholder: '#94A3B8',   // Input placeholder
+  // Warm paper, not stark white.
+  background: '#FAF8F2',
+  surface: '#FFFDF7',
+  surfaceSubtle: '#F3EFE4',
+  surfaceHover: '#E9E3D4',
 
-  // Borders & Dividers
-  border: '#E2E8F0',        // Clean modern hairline border
-  borderSubtle: '#F1F5F9',  // Very soft divider
+  text: '#453C67',
+  textSecondary: '#5C5478',
+  muted: '#7A7394',
+  placeholder: '#9A93AE',
+
+  border: '#E6E0D2',
+  borderSubtle: '#EFEADF',
 
   // Semantic Status Colors
   success: '#059669',       // Refined emerald
@@ -48,8 +50,8 @@ export const lightColors = {
   dangerSoft: '#FEF2F2',    // Pastel rose fill
   dangerText: '#991B1B',
 
-  info: '#2563EB',
-  infoSoft: '#EFF6FF',
+  info: '#46C2CB',
+  infoSoft: '#E5F6F7',
 
   // Legacy mappings for backwards compatibility
   informative100: '#F0F9FF',
@@ -76,34 +78,37 @@ export const lightColors = {
   error400: '#DC2626',
   error500: '#B91C1C',
 
-  overlay: 'rgba(15, 23, 42, 0.65)',
+  overlay: 'rgba(69, 60, 103, 0.45)',
 };
 
 export type ThemeColors = { [K in keyof typeof lightColors]: string };
 
 export const darkColors: ThemeColors = {
   ...lightColors,
-  primary: '#60A5FA',
-  primaryDark: '#1D4ED8',
-  primaryLight: '#93C5FD',
-  primarySoft: '#172554',
-  primaryMuted: '#1E3A8A',
-  secondary: '#A5B4FC',
-  secondaryDark: '#6366F1',
-  secondaryLight: '#C7D2FE',
-  secondarySoft: '#1E1B4B',
-  accent: '#38BDF8',
-  accentSoft: '#082F49',
-  background: '#0B1220',
-  surface: '#111827',
-  surfaceSubtle: '#1F2937',
-  surfaceHover: '#334155',
-  text: '#F8FAFC',
-  textSecondary: '#CBD5E1',
-  muted: '#94A3B8',
-  placeholder: '#64748B',
-  border: '#334155',
-  borderSubtle: '#1F2937',
+  primary: '#8B86F0',
+  primaryDark: '#C9C4E8',
+  primaryLight: '#B0ACF6',
+  primarySoft: '#3A3560',
+  primaryMuted: '#4A4474',
+  secondary: '#46C2CB',
+  secondaryDark: '#7ED4DB',
+  secondaryLight: '#A8E4E8',
+  secondarySoft: '#1E3A3C',
+  accent: '#46C2CB',
+  accentSoft: '#1E3A3C',
+  highlight: '#F2F7A1',
+  highlightSoft: '#3F4418',
+  highlightText: '#453C67',
+  background: '#241F36',
+  surface: '#2E2844',
+  surfaceSubtle: '#3A3452',
+  surfaceHover: '#463F60',
+  text: '#F7F4EA',
+  textSecondary: '#D9D3E6',
+  muted: '#B7AFC9',
+  placeholder: '#8E86A4',
+  border: '#4A4364',
+  borderSubtle: '#3A3452',
   success: '#34D399',
   successLight: '#6EE7B7',
   successSoft: '#052E24',

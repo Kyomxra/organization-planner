@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { typography } from '../../../theme/typography';
 import { BrandHeader } from '../components/Brand';
 import { AuthTextField } from '../components/AuthTextField';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -82,15 +83,12 @@ export function LoginScreen({
             </TouchableOpacity>
           </View>
 
-          <PrimaryButton title="Sign in  →" onPress={onSignIn} loading={loading} />
+          <PrimaryButton title="Sign in" onPress={onSignIn} loading={loading} />
         </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>New to Orbit? </Text>
-          <TouchableOpacity onPress={onCreateAccount}>
-            <Text style={styles.footerLink}>Create an account</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity style={styles.secondaryButton} onPress={onCreateAccount} accessibilityRole="button">
+          <Text style={styles.secondaryButtonText}>Create account</Text>
+        </TouchableOpacity>
       </View>
     </ScrollView>
   );
@@ -100,17 +98,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 26 },
   container: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  title: { color: colors.text, fontSize: 23, fontWeight: '800', letterSpacing: -0.65 },
-  subtitle: { color: colors.muted, fontSize: 11, lineHeight: 17, marginTop: 5, marginBottom: 18, maxWidth: 300 },
+  title: { ...typography.h1, color: colors.text },
+  subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20, maxWidth: 320 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    shadowColor: colors.text,
-    shadowOpacity: 0.09,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 18,
   },
   optionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -1, marginBottom: 16 },
   rememberButton: { flexDirection: 'row', alignItems: 'center' },
@@ -128,7 +123,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   checkmark: { color: colors.surface, fontSize: 10, fontWeight: '900', lineHeight: 12 },
   rememberText: { color: colors.muted, fontSize: 10 },
   forgotText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 22 },
-  footerText: { color: colors.muted, fontSize: 10 },
-  footerLink: { color: colors.primary, fontSize: 10, fontWeight: '800' },
+  secondaryButton: {
+    minHeight: 52,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  secondaryButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
 });

@@ -1,9 +1,11 @@
-import React from 'react';
-import { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { typography } from '../../../theme/typography';
+import { startFloat, stopMotion } from '../../../theme/motion';
 
 type BrandMarkProps = { size?: number };
 
@@ -19,7 +21,7 @@ export function BrandMark({ size = 42 }: BrandMarkProps) {
         <Defs>
           <LinearGradient id={backgroundId} x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
             <Stop offset="0" stopColor={colors.primary} />
-            <Stop offset="1" stopColor={colors.primaryDark} />
+            <Stop offset="1" stopColor={colors.primary} />
           </LinearGradient>
         </Defs>
         <Rect width="100" height="100" rx="32" fill={`url(#${backgroundId})`} />
@@ -78,15 +80,24 @@ export function BrandHeader({ compact = false }: { compact?: boolean }) {
 export function SplashBrand() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const float = useSharedValue(0);
+  const floatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: float.value }],
+  }));
+
+  useEffect(() => {
+    startFloat(float);
+    return () => stopMotion(float);
+  }, [float]);
+
   return (
     <View style={styles.splashBrand}>
-      <View style={styles.concentricOuter}>
-        <View style={styles.concentricInner}>
-          <BrandMark size={130} />
-        </View>
-      </View>
-      <Text style={styles.splashName}>Orbit</Text>
-      <Text style={styles.splashTagline}>Organize. Connect. Grow.</Text>
+      <View style={styles.blob} />
+      <Animated.View style={floatStyle}>
+        <BrandMark size={112} />
+      </Animated.View>
+      <Text style={styles.splashName}>Your week, kept close</Text>
+      <Text style={styles.splashTagline}>Tasks, events, and the people who share them.</Text>
     </View>
   );
 }
@@ -96,36 +107,32 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.22,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 4,
   },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 30 },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 28 },
   brandCopy: { marginLeft: 10 },
-  brandName: { color: colors.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
-  tagline: { color: colors.muted, fontSize: 9, marginTop: 1, letterSpacing: 0.15 },
-  splashBrand: { alignItems: 'center' },
-  concentricOuter: {
-    width: 230,
-    height: 230,
-    borderRadius: 115,
-    borderWidth: 1,
-    borderColor: 'rgba(30, 64, 175, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(30, 64, 175, 0.02)',
+  brandName: { ...typography.h3, color: colors.text },
+  tagline: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  splashBrand: { alignItems: 'center', paddingHorizontal: 28 },
+  blob: {
+    position: 'absolute',
+    top: -18,
+    width: 220,
+    height: 160,
+    borderRadius: 80,
+    backgroundColor: colors.highlight,
   },
-  concentricInner: {
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    borderWidth: 1,
-    borderColor: 'rgba(30, 64, 175, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  splashName: {
+    ...typography.h1,
+    color: colors.text,
+    textAlign: 'center',
+    marginTop: 28,
   },
-  splashName: { color: colors.text, fontSize: 27, fontWeight: '800', letterSpacing: -0.6, marginTop: 18 },
-  splashTagline: { color: colors.muted, fontSize: 12, marginTop: 5 },
+  splashTagline: {
+    color: colors.muted,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 8,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
 });

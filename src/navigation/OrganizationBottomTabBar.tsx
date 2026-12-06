@@ -1,9 +1,10 @@
-import React from 'react';
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { ThemeColors } from '../theme/ThemeContext';
+import { useSpringPill } from '../theme/motion';
 
 export type OrganizationTab = 'home' | 'calendar' | 'divisions';
 
@@ -24,15 +25,20 @@ export function OrganizationBottomTabBar({
 }: OrganizationBottomTabBarProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.id === activeTab));
+  const pill = useSpringPill(activeIndex, tabs.length);
+
   return (
     <View style={styles.tabBar}>
+      <View style={styles.tabTrack} onLayout={pill.onLayout}>
+      <Animated.View pointerEvents="none" style={[styles.tabPill, { backgroundColor: colors.primarySoft }, pill.style]} />
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
-        const stroke = isActive ? colors.primary : colors.muted;
+        const stroke = isActive ? colors.text : colors.muted;
         return (
           <TouchableOpacity
             key={tab.id}
-            style={[styles.tabItem, isActive && styles.tabItemActive]}
+            style={styles.tabItem}
             onPress={() => onSelect(tab.id)}
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -64,30 +70,46 @@ export function OrganizationBottomTabBar({
           </TouchableOpacity>
         );
       })}
+      </View>
     </View>
   );
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   tabBar: {
-    height: 64,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    height: 72,
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
+  },
+  tabTrack: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tabPill: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 0,
+    borderRadius: 28,
   },
   tabItem: {
+    flex: 1,
+    zIndex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 56,
     paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  tabItemActive: {
-    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    borderRadius: 28,
   },
   tabLabel: {
     fontSize: 10,
@@ -96,7 +118,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 3,
   },
   tabLabelActive: {
-    color: colors.primary,
-    fontWeight: '800',
+    color: colors.text,
+    fontWeight: '700',
   },
 });

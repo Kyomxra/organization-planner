@@ -8,18 +8,18 @@ import { Platform, TextStyle } from 'react-native';
 export const typography: { [key: string]: TextStyle } = {
   // Large Headings (Page titles, major welcomes)
   h1: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    lineHeight: 30,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    lineHeight: 38,
+    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
   },
   h2: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '700',
-    letterSpacing: -0.4,
-    lineHeight: 26,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    letterSpacing: -0.5,
+    lineHeight: 30,
+    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
   },
   h3: {
     fontSize: 17,
