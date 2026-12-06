@@ -15,6 +15,7 @@ export interface ConfirmationRequest {
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
+  alertOnly?: boolean;
 }
 
 let activeToast: ToastMessage | null = null;
@@ -62,6 +63,18 @@ export function confirmAction(
   confirmLabel = 'Confirm',
 ) {
   requestConfirmation(title, message, onConfirm, confirmLabel);
+}
+
+export function showNotice(title: string, message: string) {
+  activeConfirmation = {
+    id: ++nextConfirmationId,
+    title,
+    message,
+    confirmLabel: 'OK',
+    onConfirm: () => {},
+    alertOnly: true,
+  };
+  confirmationListeners.forEach((listener) => listener(activeConfirmation));
 }
 
 export function requestConfirmation(

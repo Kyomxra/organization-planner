@@ -19,7 +19,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
-import { CalendarEvent, NewCalendarEvent } from '../types';
+import { CalendarEvent, EventDraft, NewCalendarEvent } from '../types';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
 
 type DatePickerTarget = 'start' | 'end';
@@ -44,8 +44,14 @@ interface NewEventModalProps {
   initialDate: string;
   initialEvent?: CalendarEvent | null;
   fixedDivisionId?: string | null;
+  draft?: EventDraft | null;
+  canAttachRundown?: boolean;
+  onChooseRundown?: (draft: EventDraft) => void;
   onClose: () => void;
-  onSave: (newEvent: NewCalendarEvent) => Promise<boolean>;
+  onSave: (
+    newEvent: NewCalendarEvent,
+    rundown: { id: string | null; previousId: string | null },
+  ) => Promise<boolean>;
 }
 
 export function NewEventModal({
@@ -53,6 +59,9 @@ export function NewEventModal({
   initialDate,
   initialEvent,
   fixedDivisionId = null,
+  draft = null,
+  canAttachRundown = false,
+  onChooseRundown,
   onClose,
   onSave,
 }: NewEventModalProps) {
@@ -71,6 +80,8 @@ export function NewEventModal({
   const [endDate, setEndDate] = useState(initialDate);
   const [endTime, setEndTime] = useState('10:00');
   const [notes, setNotes] = useState('');
+  const [rundownId, setRundownId] = useState<string | null>(null);
+  const [rundownTitle, setRundownTitle] = useState<string | null>(null);
   const [datePickerTarget, setDatePickerTarget] = useState<DatePickerTarget | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const todayDate = formatLocalDate(new Date());
@@ -112,6 +123,18 @@ export function NewEventModal({
       return;
     }
     setDatePickerTarget(null);
+    if (draft && (!initialEvent || draft.eventId === initialEvent.id)) {
+      setTitle(draft.title);
+      setDescription(draft.description);
+      setNotes(draft.notes);
+      setStartDate(draft.startDate);
+      setStartTime(draft.startTime);
+      setEndDate(draft.endDate);
+      setEndTime(draft.endTime);
+      setRundownId(draft.rundownId);
+      setRundownTitle(draft.rundownTitle);
+      return;
+    }
     if (initialEvent) {
       const start = new Date(initialEvent.startAt);
       const end = new Date(initialEvent.endAt);
@@ -122,6 +145,8 @@ export function NewEventModal({
       setEndDate(formatLocalDate(end));
       setEndTime(`${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`);
       setNotes(initialEvent.notes ?? '');
+      setRundownId(initialEvent.linkedRundown?.id ?? null);
+      setRundownTitle(initialEvent.linkedRundown?.title ?? null);
       return;
     }
     const defaultDate = isValidLocalDate(initialDate) && initialDate >= formatLocalDate(new Date())
@@ -134,7 +159,9 @@ export function NewEventModal({
     setEndDate(defaultDate);
     setEndTime('10:00');
     setNotes('');
-  }, [initialDate, initialEvent, visible]);
+    setRundownId(null);
+    setRundownTitle(null);
+  }, [draft, initialDate, initialEvent, visible]);
 
   const revealField = (field: string) => {
     focusedField.current = field;
@@ -222,6 +249,9 @@ export function NewEventModal({
       notes,
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
+    }, {
+      id: rundownId,
+      previousId: initialEvent?.linkedRundown?.id ?? null,
     });
     if (saved) onClose();
   };
@@ -413,6 +443,50 @@ export function NewEventModal({
                   onFocus={() => revealField('notes')}
                 />
               </View>
+              {canAttachRundown && onChooseRundown ? (
+                <View style={styles.rundownChoice}>
+                  <TouchableOpacity
+                    style={styles.rundownChoiceMain}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      onChooseRundown({
+                        title,
+                        description,
+                        notes,
+                        startDate,
+                        startTime,
+                        endDate,
+                        endTime,
+                        rundownId,
+                        rundownTitle,
+                        eventId: initialEvent?.id ?? null,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={rundownTitle ? `Change rundown ${rundownTitle}` : 'Attach rundown'}
+                  >
+                    <Text style={styles.rundownChoiceTitle}>
+                      {rundownTitle ?? 'Attach rundown'}
+                    </Text>
+                    <Text style={styles.rundownChoiceHint}>
+                      {rundownTitle ? 'Change the rundown' : 'Choose a rundown for this event'}
+                    </Text>
+                  </TouchableOpacity>
+                  {rundownId ? (
+                    <TouchableOpacity
+                      style={styles.rundownRemove}
+                      onPress={() => {
+                        setRundownId(null);
+                        setRundownTitle(null);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove rundown"
+                    >
+                      <Text style={styles.rundownRemoveText}>Remove</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
               </View>
             </ScrollView>
           </View>
@@ -536,7 +610,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     width: '100%',
-    shadowColor: '#000',
+    shadowColor: colors.text,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
@@ -781,6 +855,41 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.muted,
     lineHeight: 18,
     padding: 0,
+  },
+  rundownChoice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 48,
+    gap: 12,
+  },
+  rundownChoiceMain: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  rundownChoiceTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  rundownChoiceHint: {
+    marginTop: 4,
+    fontSize: 12,
+    color: colors.muted,
+  },
+  rundownRemove: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  rundownRemoveText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   datePickerOverlay: {
     ...StyleSheet.absoluteFill,

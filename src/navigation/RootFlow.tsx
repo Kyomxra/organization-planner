@@ -30,7 +30,7 @@ import { AlbumScreen } from '../features/album/screens/AlbumScreen';
 import { CalendarScreen } from '../features/calendar/screens/CalendarScreen';
 import { OrganizationBottomTabBar } from './OrganizationBottomTabBar';
 import type { OrganizationTab } from './OrganizationBottomTabBar';
-import { CalendarEvent } from '../features/calendar/types';
+import { CalendarEvent, EventDraft } from '../features/calendar/types';
 import { DivisionMembersScreen } from '../features/organization/screens/DivisionMembersScreen';
 import { BudgetingScreen } from '../features/budgeting/screens/BudgetingScreen';
 import { RundownListScreen } from '../features/rundown/screens/RundownListScreen';
@@ -51,6 +51,7 @@ import { TaskDetailsScreen } from '../features/tasks/screens/TaskDetailsScreen';
 import { DivisionTask } from '../features/tasks/types';
 import { showMessage, showToast } from '../features/auth/utils/feedback';
 import { Rundown } from '../features/rundown/types';
+import { linkRundownToEvent } from '../features/rundown/utils/linkRundownToEvent';
 import { supabase } from '../lib/supabase';
 
 type DivisionRow = {
@@ -111,7 +112,9 @@ export function RootFlow() {
   const [profileReturnView, setProfileReturnView] = useState<'org-list' | 'dashboard' | 'calendar' | 'divisions'>('org-list');
   const [isInvitesModalVisible, setIsInvitesModalVisible] = useState(false);
   const [selectedRundown, setSelectedRundown] = useState<Rundown | null>(null);
-  const [selectedCalendarEvent, setSelectedCalendarEvent] = useState<CalendarEvent | null>(null);
+  const [rundownReturnView, setRundownReturnView] = useState<'calendar' | 'rundown-list'>('rundown-list');
+  const [editingCalendarEvent, setEditingCalendarEvent] = useState<CalendarEvent | null>(null);
+  const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
   const [selectedTask, setSelectedTask] = useState<DivisionTask | null>(null);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
   const [assignedDivisionName, setAssignedDivisionName] = useState('');
@@ -224,7 +227,9 @@ export function RootFlow() {
 
     setActiveView('org-list');
     setSelectedRundown(null);
-    setSelectedCalendarEvent(null);
+    setRundownReturnView('rundown-list');
+    setEditingCalendarEvent(null);
+    setEventDraft(null);
     setSelectedTask(null);
     setEditingNote(null);
     setShowNoteTypeModal(false);
@@ -771,10 +776,43 @@ export function RootFlow() {
               setActiveView('profile');
             }
           }}
-          onAttachRundown={isExecutive ? (event) => {
-            setSelectedCalendarEvent(event);
+          onOpenRundown={(event) => {
+            if (!event.linkedRundown) return;
+            setSelectedRundown({
+              id: event.linkedRundown.id,
+              title: event.linkedRundown.title,
+              eventDate: event.dateLabel,
+              updatedLabel: '',
+              itemCount: 0,
+            });
+            setRundownReturnView('calendar');
+            setActiveView('rundown-details');
+          }}
+          eventDraft={eventDraft}
+          editingDraftEvent={editingCalendarEvent}
+          onChooseRundown={(draft, editingEvent) => {
+            setEventDraft(draft);
+            setEditingCalendarEvent(editingEvent);
             setActiveView('rundown-select');
-          } : undefined}
+          }}
+          onRundownChange={async (eventId, rundown) => {
+            if (rundown.previousRundownId && rundown.previousRundownId !== rundown.rundownId) {
+              const cleared = await linkRundownToEvent(
+                selectedOrg.id,
+                rundown.previousRundownId,
+                null,
+              );
+              if (!cleared) return false;
+            }
+            if (rundown.rundownId && rundown.rundownId !== rundown.previousRundownId) {
+              return linkRundownToEvent(selectedOrg.id, rundown.rundownId, eventId);
+            }
+            return true;
+          }}
+          onDiscardDraft={() => {
+            setEventDraft(null);
+            setEditingCalendarEvent(null);
+          }}
         />
       )}
 
@@ -798,6 +836,7 @@ export function RootFlow() {
           onBack={() => setActiveView('dashboard')}
           onOpenRundown={(rundown) => {
             setSelectedRundown(rundown);
+            setRundownReturnView('rundown-list');
             navigateTo('rundown-details');
           }}
           onCreateRundown={() => {
@@ -812,7 +851,7 @@ export function RootFlow() {
           organizationId={selectedOrg.id}
           rundown={selectedRundown}
           canEdit={isExecutive}
-          onBack={() => setActiveView('rundown-list')}
+          onBack={() => setActiveView(rundownReturnView)}
           onEdit={() => navigateTo('rundown-edit')}
         />
       )}
@@ -829,35 +868,17 @@ export function RootFlow() {
         />
       )}
 
-      {activeView === 'rundown-select' && selectedOrg && isExecutive && selectedCalendarEvent && (
+      {activeView === 'rundown-select' && selectedOrg && isExecutive && eventDraft && (
         <SelectRundownScreen
           organizationId={selectedOrg.id}
-          eventId={selectedCalendarEvent.id}
-          eventTitle={selectedCalendarEvent.title}
+          eventTitle={eventDraft.title.trim() || 'New event'}
           onBack={() => setActiveView('calendar')}
-          onAttach={async (selected) => {
+          onAttach={(selected) => {
             const rundown = selected[0];
-            const organizationId = selectedOrg?.id;
-            const eventId = selectedCalendarEvent?.id;
-
-            if (!rundown || !organizationId || !eventId) return;
-
-            const { data, error } = await supabase
-              .from('rundowns')
-              .update({ event_id: eventId })
-              .eq('organization_id', organizationId)
-              .eq('id', rundown.id)
-              .select('id')
-              .maybeSingle();
-
-            if (error || !data) {
-              showMessage(
-                'Could not attach rundown',
-                error?.message ?? 'You may not have permission to change this rundown.',
-              );
-              return;
-            }
-
+            if (!rundown) return;
+            setEventDraft((current) => current
+              ? { ...current, rundownId: rundown.id, rundownTitle: rundown.title }
+              : current);
             setActiveView('calendar');
           }}
         />

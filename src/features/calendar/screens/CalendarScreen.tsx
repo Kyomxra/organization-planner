@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useMemo } from 'react';
 import {
   ScrollView,
@@ -13,7 +13,7 @@ import type { ThemeColors } from '../../../theme/ThemeContext';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
 import { formatLocalDate } from '../../../lib/date';
-import { CalendarEvent, NewCalendarEvent } from '../types';
+import { CalendarEvent, EventDraft, NewCalendarEvent } from '../types';
 import { EventDetailsModal } from '../components/EventDetailsModal';
 import { NewEventModal } from '../components/NewEventModal';
 import { OrganizationBottomTabBar } from '../../../navigation/OrganizationBottomTabBar';
@@ -25,20 +25,63 @@ interface CalendarScreenProps {
   role?: 'Executive' | 'Coordinator' | 'Member';
   divisionId?: string | null;
   onSwitchTab: (tab: OrganizationTab) => void;
-  onAttachRundown?: (event: CalendarEvent) => void;
+  onOpenRundown?: (event: CalendarEvent) => void;
+  eventDraft?: EventDraft | null;
+  editingDraftEvent?: CalendarEvent | null;
+  onChooseRundown?: (draft: EventDraft, editingEvent: CalendarEvent | null) => void;
+  onRundownChange?: (
+    eventId: string,
+    rundown: { rundownId: string | null; previousRundownId: string | null },
+  ) => Promise<boolean>;
+  onDiscardDraft?: () => void;
 }
+
+type EventRow = {
+  id: string;
+  title: string;
+  category: string;
+  division_id: string | null;
+  start_at: string;
+  end_at: string;
+  description: string;
+  notes: string;
+};
+
+type DivisionNameRow = { id: string; name: string };
+type RundownLinkRow = { id: string; title: string; event_id: string | null };
 
 function formatEventTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
 }
 
+/** Local calendar days an event covers. An end exactly at midnight does not include that next day. */
+function coveredLocalDates(startAt: string, endAt: string): string[] {
+  const start = new Date(startAt);
+  const end = new Date(endAt);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const lastInstant = new Date(end.getTime() - 1);
+  const last = new Date(lastInstant.getFullYear(), lastInstant.getMonth(), lastInstant.getDate());
+  const dates: string[] = [];
+  while (cursor.getTime() <= last.getTime()) {
+    dates.push(formatLocalDate(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+}
+
 export function CalendarScreen({
   organizationId,
   organizationName,
-  role = 'Executive',
+  role = 'Member',
   divisionId = null,
   onSwitchTab,
-  onAttachRundown,
+  onOpenRundown,
+  eventDraft = null,
+  editingDraftEvent = null,
+  onChooseRundown,
+  onRundownChange,
+  onDiscardDraft,
 }: CalendarScreenProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -48,9 +91,15 @@ export function CalendarScreen({
   );
   const [selectedDay, setSelectedDay] = useState(today.getDate());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [isLoadingEvents, setIsLoadingEvents] = useState(true);
+  const requestId = useRef(0);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
-  const [isNewEventModalVisible, setIsNewEventModalVisible] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [isNewEventModalVisible, setIsNewEventModalVisible] = useState(() => eventDraft != null);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(() => (
+    eventDraft?.eventId && editingDraftEvent?.id === eventDraft.eventId
+      ? editingDraftEvent
+      : null
+  ));
   const monthYear = visibleMonth.getFullYear();
   const monthIndex = visibleMonth.getMonth();
   const todayDate = formatLocalDate(today);
@@ -61,45 +110,67 @@ export function CalendarScreen({
   const startDayOffset = (monthStart.getDay() + 6) % 7;
 
   const loadEvents = useCallback(async () => {
+    const request = ++requestId.current;
+    const isCurrent = () => request === requestId.current;
+    setIsLoadingEvents(true);
+    setEvents([]);
     const rangeStart = new Date(monthYear, monthIndex, 1);
     const rangeEnd = new Date(monthYear, monthIndex + 1, 1);
     const { data: eventRows, error } = await supabase
       .from('events')
       .select('id, title, category, division_id, start_at, end_at, description, notes')
       .eq('organization_id', organizationId)
-      .gte('start_at', rangeStart.toISOString())
       .lt('start_at', rangeEnd.toISOString())
+      .gt('end_at', rangeStart.toISOString())
       .order('start_at');
 
+    if (!isCurrent()) return;
     if (error) {
       showMessage('Could not load events', error.message);
+      setIsLoadingEvents(false);
       return;
     }
 
-    const divisionIds = [...new Set((eventRows ?? [])
+    const rows = (eventRows ?? []) as EventRow[];
+    const divisionIds = [...new Set(rows
       .map((event) => event.division_id)
       .filter((id): id is string => Boolean(id)))];
     const { data: divisionRows, error: divisionError } = divisionIds.length
-      ? await supabase.from('divisions').select('id, name').in('id', divisionIds)
+      ? await supabase
+          .from('divisions')
+          .select('id, name')
+          .eq('organization_id', organizationId)
+          .in('id', divisionIds)
       : { data: [], error: null };
 
+    if (!isCurrent()) return;
     if (divisionError) {
       showMessage('Could not load event divisions', divisionError.message);
+      setIsLoadingEvents(false);
       return;
     }
 
-    const eventIds = (eventRows ?? []).map((event) => event.id);
+    const eventIds = rows.map((event) => event.id);
     const { data: rundownRows, error: rundownError } = eventIds.length
-      ? await supabase.from('rundowns').select('id, title, event_id').in('event_id', eventIds)
+      ? await supabase
+          .from('rundowns')
+          .select('id, title, event_id')
+          .eq('organization_id', organizationId)
+          .in('event_id', eventIds)
       : { data: [], error: null };
+    if (!isCurrent()) return;
     if (rundownError) {
       showMessage('Could not load event rundowns', rundownError.message);
-      return;
     }
 
-    const divisionsById = new Map((divisionRows ?? []).map((division) => [division.id, division.name]));
-    const rundownsByEventId = new Map((rundownRows ?? []).map((rundown) => [rundown.event_id, rundown]));
-    setEvents((eventRows ?? []).map((row) => {
+    const divisionsById = new Map(((divisionRows ?? []) as DivisionNameRow[]).map((division) => [division.id, division.name]));
+    const rundownsByEventId = new Map(
+      (rundownError ? [] : (rundownRows ?? []) as RundownLinkRow[])
+        .filter((rundown) => rundown.event_id)
+        .map((rundown) => [rundown.event_id as string, rundown]),
+    );
+    if (!isCurrent()) return;
+    setEvents(rows.map((row) => {
       const start = new Date(row.start_at);
       const end = new Date(row.end_at);
       const rundown = rundownsByEventId.get(row.id);
@@ -132,24 +203,36 @@ export function CalendarScreen({
         description: row.description,
         notes: row.notes,
         linkedRundown: rundown ? {
+          id: rundown.id,
           title: rundown.title,
-          itemsCount: 0,
-          timeRange: '',
         } : undefined,
       };
     }));
+    setIsLoadingEvents(false);
   }, [monthIndex, monthYear, organizationId, organizationName]);
 
   useEffect(() => {
     void loadEvents();
+    return () => {
+      requestId.current += 1;
+    };
   }, [loadEvents]);
 
-  const eventDays = new Set(events.map((event) => event.dayOfMonth));
+  const eventDays = new Set<number>();
+  for (const event of events) {
+    for (const date of coveredLocalDates(event.startAt, event.endAt)) {
+      const [year, month, day] = date.split('-').map(Number);
+      if (year === monthYear && month === monthIndex + 1) eventDays.add(day);
+    }
+  }
   const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  const dayEvents = events.filter((event) => event.dayOfMonth === selectedDay);
+  const dayEvents = events.filter((event) => coveredLocalDates(event.startAt, event.endAt).includes(selectedDate));
 
-  const handleSaveEvent = async (event: NewCalendarEvent): Promise<boolean> => {
+  const handleSaveEvent = async (
+    event: NewCalendarEvent,
+    rundown: { id: string | null; previousId: string | null },
+  ): Promise<boolean> => {
     if (!editingEvent && formatLocalDate(new Date(event.startAt)) < formatLocalDate(new Date())) {
       showMessage('Past dates unavailable', 'Events must be scheduled for today or a future date.');
       return false;
@@ -187,20 +270,36 @@ export function CalendarScreen({
           .from('events')
           .insert({ ...eventData, organization_id: organizationId, created_by: user.id })
           .select('id')
-          .single();
+          .maybeSingle();
 
     if (result.error || !result.data) {
       showToast('error', 'Could not save event', result.error?.message ?? 'You may not have permission to change this event.');
       return false;
     }
 
+    const rundownChanged = rundown.id !== rundown.previousId;
+    const rundownUpdated = !rundownChanged || !onRundownChange
+      ? true
+      : await onRundownChange(result.data.id, {
+        rundownId: rundown.id,
+        previousRundownId: rundown.previousId,
+      });
     await loadEvents();
+    if (!rundownUpdated) {
+      showToast('error', 'Event saved', 'The event was saved and the rundown was not updated.');
+      return true;
+    }
     showToast('success', editingEvent ? 'Event updated' : 'Event created', 'Your event has been saved.');
     return true;
   };
 
   const deleteSelectedEvent = async () => {
     if (!selectedEvent) return;
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      showToast('error', 'Could not delete event', userError?.message ?? 'Sign in again and retry.');
+      return;
+    }
     const { data, error } = await supabase
       .from('events')
       .delete()
@@ -216,6 +315,16 @@ export function CalendarScreen({
     await loadEvents();
     showToast('success', 'Event deleted', 'The event was deleted successfully.');
   };
+
+  useEffect(() => {
+    if (!eventDraft) return;
+    setEditingEvent(
+      eventDraft.eventId && editingDraftEvent?.id === eventDraft.eventId
+        ? editingDraftEvent
+        : null,
+    );
+    setIsNewEventModalVisible(true);
+  }, [editingDraftEvent, eventDraft]);
 
   const confirmDeleteEvent = () => {
     confirmAction(
@@ -347,7 +456,11 @@ export function CalendarScreen({
         </View>
 
         {/* Events List or Empty State */}
-        {dayEvents.length > 0 ? (
+        {isLoadingEvents ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>Loading events</Text>
+          </View>
+        ) : dayEvents.length > 0 ? (
           dayEvents.map((ev) => (
             <TouchableOpacity
               key={ev.id}
@@ -441,8 +554,9 @@ export function CalendarScreen({
           setIsNewEventModalVisible(true);
         }}
         onDelete={confirmDeleteEvent}
-        onAttachRundown={role === 'Executive' && onAttachRundown ? () => {
-          if (selectedEvent) onAttachRundown(selectedEvent);
+        onOpenRundown={selectedEvent?.linkedRundown && onOpenRundown ? () => {
+          if (!selectedEvent) return;
+          onOpenRundown(selectedEvent);
           setSelectedEvent(null);
         } : undefined}
       />
@@ -452,9 +566,15 @@ export function CalendarScreen({
         initialEvent={editingEvent}
         fixedDivisionId={role === 'Coordinator' ? divisionId : null}
         initialDate={formatLocalDate(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), selectedDay))}
+        draft={eventDraft}
+        canAttachRundown={role === 'Executive'}
+        onChooseRundown={onChooseRundown
+          ? (draft) => onChooseRundown(draft, editingEvent)
+          : undefined}
         onClose={() => {
           setIsNewEventModalVisible(false);
           setEditingEvent(null);
+          onDiscardDraft?.();
         }}
         onSave={handleSaveEvent}
       />
@@ -493,8 +613,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 8,
   },
   navCircle: {
-    width: 38,
-    height: 38,
+    width: 48,
+    height: 48,
     borderRadius: 10,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -563,7 +683,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.text,
   },
   dayTextSelected: {
-    color: '#FFFFFF',
+    color: colors.surface,
     fontWeight: '700',
   },
   dayTextPast: {
@@ -703,7 +823,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     opacity: 0.45,
   },
   addEventBtnText: {
-    color: '#FFFFFF',
+    color: colors.surface,
     fontSize: 14,
     fontWeight: '700',
   },

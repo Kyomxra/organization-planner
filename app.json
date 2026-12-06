@@ -2,6 +2,7 @@
   "expo": {
     "name": "Orbit - Organization Planner",
     "slug": "organization-planner-mobile",
+    "scheme": "orbit",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -26,6 +27,7 @@
       "package": "com.anonymous.organizationplannermobile"
     },
     "plugins": [
+      "expo-dev-client",
       "expo-sharing",
       [
         "expo-audio",

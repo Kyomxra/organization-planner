@@ -19,7 +19,7 @@ interface EventDetailsModalProps {
   visible: boolean;
   event: CalendarEvent | null;
   onClose: () => void;
-  onAttachRundown?: () => void;
+  onOpenRundown?: () => void;
   canManageEvent?: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -29,7 +29,7 @@ export function EventDetailsModal({
   visible,
   event,
   onClose,
-  onAttachRundown,
+  onOpenRundown,
   canManageEvent = false,
   onEdit,
   onDelete,
@@ -129,18 +129,18 @@ export function EventDetailsModal({
                 </TouchableOpacity>
               </View>
             )}
-            {onAttachRundown ? <View style={styles.rundownCard}>
-              <Text style={styles.rundownText}>
-                {event.linkedRundown
-                  ? `Linked rundown: ${event.linkedRundown.title}`
-                  : 'No rundown is linked to this event.'}
-              </Text>
-              <TouchableOpacity onPress={onAttachRundown} style={styles.rundownButton}>
-                <Text style={styles.rundownButtonText}>
-                  {event.linkedRundown ? 'Change rundown' : 'Attach rundown'}
-                </Text>
+            {event.linkedRundown ? (
+              <TouchableOpacity
+                onPress={onOpenRundown}
+                disabled={!onOpenRundown}
+                style={styles.rundownCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Open rundown ${event.linkedRundown.title}`}
+              >
+                <Text style={styles.rundownLabel}>Linked rundown</Text>
+                <Text style={styles.rundownTitle}>{event.linkedRundown.title}</Text>
               </TouchableOpacity>
-            </View> : null}
+            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -165,7 +165,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     width: '100%',
-    shadowColor: '#000',
+    shadowColor: colors.text,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
@@ -289,23 +289,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     marginBottom: 14,
+    minHeight: 48,
+    justifyContent: 'center',
   },
-  rundownText: {
-    fontSize: 12,
-    color: colors.text,
-    marginBottom: 10,
-  },
-  rundownButton: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  rundownButtonText: {
-    color: colors.surface,
-    fontSize: 12,
+  rundownLabel: {
+    fontSize: 11,
     fontWeight: '700',
+    color: colors.muted,
+    marginBottom: 4,
+  },
+  rundownTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
   },
   manageRow: {
     flexDirection: 'row',

@@ -17,7 +17,7 @@ import { supabase } from '../../../lib/supabase';
 
 interface SelectRundownScreenProps {
   organizationId: string;
-  eventId: string;
+  eventId?: string;
   eventTitle: string;
   onBack: () => void;
   onAttach: (selected: Rundown[]) => void;
@@ -59,12 +59,14 @@ export function SelectRundownScreen({
   useEffect(() => {
     let active = true;
     const loadRundowns = async () => {
-      const { data: rows, error } = await supabase
+      const rundownQuery = supabase
         .from('rundowns')
         .select('id, title, event_id, updated_at')
-        .eq('organization_id', organizationId)
-        .or(`event_id.is.null,event_id.eq.${eventId}`)
-        .order('updated_at', { ascending: false });
+        .eq('organization_id', organizationId);
+      const { data: rows, error } = await (eventId
+        ? rundownQuery.or(`event_id.is.null,event_id.eq.${eventId}`)
+        : rundownQuery.is('event_id', null)
+      ).order('updated_at', { ascending: false });
       if (!active) return;
       if (error) {
         showMessage('Could not load rundowns', error.message);
@@ -74,7 +76,11 @@ export function SelectRundownScreen({
 
       const ids = (rows ?? []).map((row) => row.id);
       const { data: itemRows, error: itemsError } = ids.length
-        ? await supabase.from('rundown_items').select('rundown_id').in('rundown_id', ids)
+        ? await supabase
+          .from('rundown_items')
+          .select('rundown_id')
+          .eq('organization_id', organizationId)
+          .in('rundown_id', ids)
         : { data: [], error: null };
       if (!active) return;
       if (itemsError) {

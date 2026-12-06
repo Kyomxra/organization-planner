@@ -16,9 +16,8 @@ export interface CalendarEvent {
   duration: string; // "1 hour"
   description: string;
   linkedRundown?: {
+    id: string;
     title: string;
-    itemsCount: number;
-    timeRange: string;
   };
   notes?: string;
 }
@@ -30,4 +29,17 @@ export interface NewCalendarEvent {
   notes: string;
   startAt: string;
   endAt: string;
+}
+
+export interface EventDraft {
+  title: string;
+  description: string;
+  notes: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  rundownId: string | null;
+  rundownTitle: string | null;
+  eventId: string | null;
 }
