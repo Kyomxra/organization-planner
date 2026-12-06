@@ -15,6 +15,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { OrganizationBottomTabBar } from '../../../navigation/OrganizationBottomTabBar';
+import type { OrganizationTab } from '../../../navigation/OrganizationBottomTabBar';
 import { Division, DivisionMember } from '../types/division';
 
 interface DivisionManagementScreenProps {
@@ -23,7 +24,7 @@ interface DivisionManagementScreenProps {
   members: DivisionMember[];
   readOnly?: boolean;
   onBack: () => void;
-  onSwitchTab: (tab: 'home' | 'calendar' | 'divisions') => void;
+  onSwitchTab: (tab: OrganizationTab) => void;
   onAssignMember: (memberId: string, divisionId: string | null) => void;
   onRemoveMember: (memberId: string) => Promise<boolean>;
   onAddDivision: (name: string) => Promise<boolean>;

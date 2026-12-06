@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage, showToast } from '../../auth/utils/feedback';
+import { ScreenHeader } from '../../../components/ScreenHeader';
 import { supabase } from '../../../lib/supabase';
 import { useNotificationChanges } from '../hooks/useNotificationChanges';
 
@@ -101,23 +101,7 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
 
   return (
     <View style={styles.root}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path
-              d="M15 18L9 12L15 6"
-              fill="none"
-              stroke={colors.text}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notification</Text>
-        <View style={styles.spacer} />
-      </View>
+      <ScreenHeader title="Notifications" onBack={onBack} />
 
       {isLoading ? (
         <View style={styles.centerContainer}>
@@ -147,36 +131,10 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
           ))}
         </ScrollView>
       ) : (
-      <View style={styles.centerContainer}>
-        <View style={styles.mailboxGraphic}>
-          <Svg width={180} height={160} viewBox="0 0 200 180">
-            {/* Stand Post */}
-            <Rect x="85" y="110" width="30" height="45" fill={colors.primary} rx="4" />
-
-            {/* Back Grey Box */}
-            <Path
-              d="M70 40 H140 C155 40 165 52 165 68 V110 H70 V40 Z"
-              fill={colors.muted}
-            />
-
-            {/* Front Curved Blue Flap */}
-            <Path
-              d="M45 68 C45 52 55 40 70 40 V110 H45 C40 110 35 105 35 100 V78 C35 72 40 68 45 68 Z"
-              fill={colors.primary}
-            />
-
-            {/* Slot Handle on blue body */}
-            <Rect x="50" y="88" width="22" height="7" rx="3.5" fill={colors.border} />
-
-            {/* Mailbox Flag Arm & Flag */}
-            <Rect x="100" y="58" width="55" height="12" rx="6" fill={colors.border} />
-            <Circle cx="106" cy="64" r="8" fill={colors.border} />
-            <Rect x="150" y="66" width="16" height="20" rx="3" fill={colors.primary} />
-          </Svg>
+        <View style={styles.centerContainer}>
+          <Text style={styles.emptyTitle}>No notifications yet</Text>
+          <Text style={styles.emptySubtitle}>Updates from your organization will appear here.</Text>
         </View>
-        <Text style={styles.emptyTitle}>No notification yet</Text>
-        <Text style={styles.emptySubtitle}>Your notification will appear here.</Text>
-      </View>
       )}
     </View>
   );
@@ -187,56 +145,29 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: colors.background,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  spacer: {
-    width: 36,
-  },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 30,
-    paddingBottom: 60,
+    paddingBottom: 24,
   },
   notificationList: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 8,
     paddingBottom: 32,
-    gap: 10,
+    gap: 12,
   },
   notificationCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 14,
+    padding: 16,
   },
   unreadCard: {
-    borderColor: colors.informative200,
-    backgroundColor: colors.informative100,
+    borderColor: colors.primaryMuted,
+    backgroundColor: colors.primarySoft,
   },
   notificationHeader: {
     flexDirection: 'row',
@@ -247,37 +178,32 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   notificationTitle: {
     flex: 1,
     color: colors.text,
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
   },
   notificationBody: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
   },
   notificationDate: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 8,
+    fontSize: 11,
+    marginTop: 10,
   },
   unreadDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     marginLeft: 8,
-    backgroundColor: colors.informative500,
-  },
-  mailboxGraphic: {
-    marginBottom: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.primary,
   },
   emptyTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '700',
     color: colors.text,
-    letterSpacing: -0.4,
-    marginBottom: 8,
+    letterSpacing: -0.2,
+    marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,

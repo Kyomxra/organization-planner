@@ -39,8 +39,8 @@ export function PasswordResetSuccessScreen({
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  badge: { alignItems: 'center', marginTop: 4, marginBottom: 14 },
-  heading: { color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 7, textAlign: 'center' },
-  description: { color: colors.muted, fontSize: 11, lineHeight: 17, textAlign: 'center', marginBottom: 18 },
+  badge: { alignItems: 'center', marginTop: 8, marginBottom: 16 },
+  heading: { color: colors.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, marginBottom: 8, textAlign: 'center' },
+  description: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 22 },
   action: { marginTop: 2 },
 });

@@ -6,6 +6,8 @@ import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
+import { ScreenHeader } from '../../../components/ScreenHeader';
+import { FilterPills } from '../../../components/FilterPills';
 import { DivisionTask, TaskStatus } from '../types';
 import { effectiveStatus, loadTaskAssignments, progressLabel, summarizeAssignees } from '../lib/taskAssignments';
 
@@ -161,45 +163,21 @@ export function DivisionTasksScreen({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        {onBack ? (
-          <TouchableOpacity style={styles.backButton} onPress={onBack} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
-            <Svg width={20} height={20} viewBox="0 0 24 24">
-              <Path
-                d="M15 18L9 12L15 6"
-                fill="none"
-                stroke={colors.text}
-                strokeWidth={2.4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </TouchableOpacity>
-        ) : null}
-        <View style={styles.headerCopy}>
-          <Text style={styles.title}>{screenTitle ?? (memberView ? 'My Tasks' : 'Division Tasks')}</Text>
-          <Text style={styles.subtitle}>{taskCountLabel}</Text>
-        </View>
-        <View style={styles.headerSpacer} />
-      </View>
-      <View style={styles.statusTabs}>
-        {filters.map((filter) => (
-          <TouchableOpacity
-            key={filter}
-            style={styles.statusTab}
-            onPress={() => setActiveFilter(filter)}
-            activeOpacity={0.8}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeFilter === filter }}
-          >
-            <View style={styles.statusTabContent}>
-              <Text style={[styles.statusTabText, activeFilter === filter && styles.statusTabTextActive]}>
-                {filter === 'all' ? 'All' : filter.charAt(0).toUpperCase() + filter.slice(1)}
-              </Text>
-              {activeFilter === filter && <View style={styles.statusTabIndicator} />}
-            </View>
-          </TouchableOpacity>
-        ))}
+      <ScreenHeader
+        title={screenTitle ?? (memberView ? 'My Tasks' : 'Division Tasks')}
+        subtitle={taskCountLabel}
+        onBack={onBack}
+      />
+
+      <View style={styles.pillsWrap}>
+        <FilterPills
+          selected={activeFilter}
+          onSelect={setActiveFilter}
+          items={filters.map((filter) => ({
+            id: filter,
+            label: filter === 'all' ? 'All' : filter.charAt(0).toUpperCase() + filter.slice(1),
+          }))}
+        />
       </View>
       <View style={styles.filterRow}>
         <Text style={styles.filterLabel}>Filter by priority</Text>
@@ -349,70 +327,15 @@ export function DivisionTasksScreen({
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerCopy: { flex: 1 },
-  headerSpacer: { width: 36 },
-  title: { color: colors.text, fontSize: 18, fontWeight: '800' },
-  subtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  statusTabs: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    marginTop: 12,
-    marginBottom: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  statusTab: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  statusTabContent: {
-    flex: 1,
-    width: '100%',
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  statusTabText: { color: colors.muted, fontWeight: '600', fontSize: 12, textTransform: 'capitalize' },
-  statusTabTextActive: { color: colors.primary, fontWeight: '700' },
-  statusTabIndicator: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.primary,
-  },
+  pillsWrap: { marginBottom: 4 },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
-  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   priorityFilterButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -424,7 +347,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 12,
   },
   priorityFilterButtonActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  priorityFilterText: { color: colors.text, fontWeight: '700', fontSize: 11 },
+  priorityFilterText: { color: colors.text, fontWeight: '600', fontSize: 12 },
   priorityFilterTextActive: { color: colors.primary },
   priorityFilterChevron: { marginLeft: 8 },
   modalBackdrop: {
@@ -456,41 +379,77 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 14,
   },
-  priorityFilterTitle: { color: colors.text, fontSize: 17, fontWeight: '800', marginBottom: 10 },
+  priorityFilterTitle: { color: colors.text, fontSize: 17, fontWeight: '700', marginBottom: 10 },
   priorityOption: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
   priorityOptionLabel: { flexDirection: 'row', alignItems: 'center' },
-  priorityOptionText: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  priorityOptionTextActive: { color: colors.primary, fontWeight: '800' },
-  prioritySelectedMark: { color: colors.primary, fontSize: 16, fontWeight: '800' },
-  priorityDot: { width: 7, height: 7, borderRadius: 4, marginRight: 8 },
-  priorityDotLow: { backgroundColor: colors.success500 },
-  priorityDotMedium: { backgroundColor: colors.warning500 },
+  priorityOptionText: { color: colors.text, fontSize: 14, fontWeight: '500' },
+  priorityOptionTextActive: { color: colors.primary, fontWeight: '700' },
+  prioritySelectedMark: { color: colors.primary, fontSize: 16, fontWeight: '700' },
+  priorityDot: { width: 8, height: 8, borderRadius: 4, marginRight: 10 },
+  priorityDotLow: { backgroundColor: colors.success },
+  priorityDotMedium: { backgroundColor: colors.warning },
   priorityDotHigh: { backgroundColor: colors.warning400 },
-  priorityDotUrgent: { backgroundColor: colors.error500 },
+  priorityDotUrgent: { backgroundColor: colors.danger },
   taskScroll: { flex: 1 },
-  list: { padding: 20, paddingBottom: 24, gap: 10 },
-  card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 15 },
+  list: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24, gap: 12 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+  },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   taskMain: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  taskTitle: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '800' },
+  taskTitle: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
   deleteButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  priority: { color: colors.primary, fontSize: 9, fontWeight: '800' },
-  urgent: { color: colors.error500 },
-  description: { color: colors.text, fontSize: 12, marginTop: 7, lineHeight: 18 },
+  priority: {
+    color: colors.primary,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    fontSize: 10,
+    fontWeight: '700',
+    overflow: 'hidden',
+  },
+  urgent: { color: colors.danger, backgroundColor: colors.dangerSoft },
+  description: { color: colors.textSecondary, fontSize: 13, marginTop: 8, lineHeight: 19 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
-  meta: { color: colors.muted, fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
-  assignee: { color: colors.primary, fontSize: 11, fontWeight: '700', marginTop: 8 },
-  progress: { color: colors.muted, fontSize: 11, marginTop: 6 },
-  emptyCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 20, alignItems: 'center', borderWidth: 1, borderColor: colors.border },
-  emptyTitle: { color: colors.text, fontWeight: '800', fontSize: 14 },
-  empty: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 7 },
-  addButton: { backgroundColor: colors.primary, margin: 20, marginTop: 0, borderRadius: 14, padding: 14, alignItems: 'center' },
-  addButtonText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
+  meta: { color: colors.muted, fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
+  assignee: { color: colors.primary, fontSize: 12, fontWeight: '600', marginTop: 8 },
+  progress: { color: colors.muted, fontSize: 12, marginTop: 6 },
+  emptyCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyTitle: { color: colors.text, fontWeight: '700', fontSize: 15 },
+  empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 6 },
+  addButton: {
+    backgroundColor: colors.primary,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    marginTop: 4,
+    borderRadius: 16,
+    height: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: colors.primary,
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  addButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });

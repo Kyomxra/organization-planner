@@ -16,13 +16,15 @@ import { formatLocalDate } from '../../../lib/date';
 import { CalendarEvent, NewCalendarEvent } from '../types';
 import { EventDetailsModal } from '../components/EventDetailsModal';
 import { NewEventModal } from '../components/NewEventModal';
+import { OrganizationBottomTabBar } from '../../../navigation/OrganizationBottomTabBar';
+import type { OrganizationTab } from '../../../navigation/OrganizationBottomTabBar';
 
 interface CalendarScreenProps {
   organizationId: string;
   organizationName: string;
   role?: 'Executive' | 'Coordinator' | 'Member';
   divisionId?: string | null;
-  onSwitchTab: (tab: 'home' | 'calendar' | 'divisions') => void;
+  onSwitchTab: (tab: OrganizationTab) => void;
   onAttachRundown?: (event: CalendarEvent) => void;
 }
 
@@ -420,34 +422,7 @@ export function CalendarScreen({
       </ScrollView>
 
       {/* Bottom Tab Bar */}
-      <View style={styles.tabBar}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => onSwitchTab('home')}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path d="M3 10.5L12 3L21 10.5V20C21 20.6 20.6 21 20 21H4C3.4 21 3 20.6 3 20V10.5Z" fill="none" stroke={colors.muted} strokeWidth={1.8} strokeLinejoin="round" />
-            <Path d="M9 21V12H15V21" fill="none" stroke={colors.muted} strokeWidth={1.8} />
-          </Svg>
-          <Text style={styles.tabLabel}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.tabItem, styles.tabItemActive]} onPress={() => onSwitchTab('calendar')}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Rect x="3" y="4" width="18" height="18" rx="3" stroke={colors.primary} strokeWidth={2} fill="none" />
-            <Path d="M16 2V6M8 2V6M3 10H21" stroke={colors.primary} strokeWidth={2} strokeLinecap="round" />
-          </Svg>
-          <Text style={[styles.tabLabel, styles.tabLabelActive]}>Calendar</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.tabItem} onPress={() => onSwitchTab('divisions')}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Circle cx="9" cy="7" r="4" stroke={colors.muted} strokeWidth={1.8} fill="none" />
-            <Path d="M2 19C2 15.5 5 13.5 9 13.5C13 13.5 16 15.5 16 19" stroke={colors.muted} strokeWidth={1.8} fill="none" strokeLinecap="round" />
-            <Circle cx="18" cy="8" r="3" stroke={colors.muted} strokeWidth={1.6} fill="none" />
-            <Path d="M17 14C19 14.5 21 15.5 21 18" stroke={colors.muted} strokeWidth={1.6} fill="none" strokeLinecap="round" />
-          </Svg>
-          <Text style={styles.tabLabel}>Divisions</Text>
-        </TouchableOpacity>
-
-      </View>
+      <OrganizationBottomTabBar activeTab="calendar" onSelect={onSwitchTab} />
 
       {/* Modals */}
       <EventDetailsModal
@@ -497,18 +472,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
+    paddingTop: 14,
+    paddingBottom: 14,
     backgroundColor: colors.background,
   },
   headerTitle: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700',
     color: colors.text,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
     fontSize: 12,
+    fontWeight: '500',
     color: colors.muted,
     marginTop: 2,
   },
@@ -517,11 +493,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 8,
   },
   navCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: colors.surface,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
@@ -531,20 +507,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 110,
+    paddingTop: 4,
+    paddingBottom: 32,
   },
   calendarCard: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 20,
-    shadowColor: colors.text,
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
+    marginBottom: 22,
   },
   weekHeader: {
     flexDirection: 'row',
@@ -576,9 +548,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     opacity: 0.65,
   },
   dayCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -591,8 +563,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.text,
   },
   dayTextSelected: {
-    color: colors.surface,
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   dayTextPast: {
     color: colors.muted,
@@ -637,10 +609,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.text,
   },
   eventCountBadge: {
-    backgroundColor: colors.warning100,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
   eventCountBadgeText: {
     fontSize: 10,
@@ -652,38 +624,39 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: 14,
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   timeCol: {
-    width: 45,
+    width: 48,
     marginRight: 10,
   },
   timeStart: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: colors.primary,
   },
   timeEnd: {
     fontSize: 11,
     color: colors.muted,
+    marginTop: 2,
   },
   accentBar: {
-    width: 3,
-    height: 36,
-    borderRadius: 1.5,
-    backgroundColor: colors.secondary,
+    width: 3.5,
+    height: 38,
+    borderRadius: 2,
+    backgroundColor: colors.primary,
     marginRight: 12,
   },
   eventInfoCol: {
     flex: 1,
   },
   eventTitleText: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 14,
+    fontWeight: '700',
     color: colors.text,
     marginBottom: 4,
   },
@@ -695,17 +668,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginRight: 5,
   },
   divisionMetaText: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.muted,
   },
   emptyCard: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: 18,
+    padding: 26,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     marginBottom: 16,
   },
   emptyText: {
@@ -714,63 +687,31 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '600',
   },
   addEventBtn: {
-    height: 48,
+    height: 50,
     backgroundColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryDark,
+    marginTop: 4,
+    shadowColor: colors.primary,
     shadowOpacity: 0.25,
-    shadowRadius: 8,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
   addEventBtnDisabled: {
     opacity: 0.45,
   },
   addEventBtnText: {
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   pastDateHint: {
     color: colors.muted,
-    fontSize: 11,
+    fontSize: 12,
     textAlign: 'center',
-    marginTop: -8,
-    marginBottom: 12,
-  },
-  tabBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 64,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 10,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  tabItemActive: {
-    backgroundColor: colors.primarySoft,
-  },
-  tabLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.muted,
-    marginTop: 3,
-  },
-  tabLabelActive: {
-    color: colors.primary,
-    fontWeight: '800',
+    marginTop: 10,
+    marginBottom: 8,
   },
 });

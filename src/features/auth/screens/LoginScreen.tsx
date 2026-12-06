@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
-import { typography } from '../../../theme/typography';
 import { BrandHeader } from '../components/Brand';
 import { AuthTextField } from '../components/AuthTextField';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -83,12 +82,15 @@ export function LoginScreen({
             </TouchableOpacity>
           </View>
 
-          <PrimaryButton title="Sign in" onPress={onSignIn} loading={loading} />
+          <PrimaryButton title="Sign in  →" onPress={onSignIn} loading={loading} />
         </View>
 
-        <TouchableOpacity style={styles.secondaryButton} onPress={onCreateAccount} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>Create account</Text>
-        </TouchableOpacity>
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>New to Orbit? </Text>
+          <TouchableOpacity onPress={onCreateAccount}>
+            <Text style={styles.footerLink}>Create an account</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
@@ -96,42 +98,39 @@ export function LoginScreen({
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 26 },
+  content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 32 },
   container: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  title: { ...typography.h1, color: colors.text },
-  subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20, maxWidth: 320 },
+  title: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.7 },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 6, marginBottom: 24, maxWidth: 320 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 24,
+    padding: 22,
     borderWidth: 1,
-    borderColor: colors.border,
-    padding: 18,
+    borderColor: colors.borderSubtle,
+    shadowColor: colors.text,
+    shadowOpacity: 0.06,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
-  optionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -1, marginBottom: 16 },
+  optionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2, marginBottom: 20 },
   rememberButton: { flexDirection: 'row', alignItems: 'center' },
   checkbox: {
-    width: 14,
-    height: 14,
-    borderWidth: 1,
-    borderColor: colors.muted,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 6,
-  },
-  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkmark: { color: colors.surface, fontSize: 10, fontWeight: '900', lineHeight: 12 },
-  rememberText: { color: colors.muted, fontSize: 10 },
-  forgotText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  secondaryButton: {
-    minHeight: 52,
-    borderRadius: 999,
+    width: 18,
+    height: 18,
     borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
+    marginRight: 8,
   },
-  secondaryButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkmark: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', lineHeight: 13 },
+  rememberText: { color: colors.textSecondary, fontSize: 13, fontWeight: '500' },
+  forgotText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 28 },
+  footerText: { color: colors.muted, fontSize: 13 },
+  footerLink: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 });

@@ -116,15 +116,15 @@ function FieldIcon({ name }: { name: AuthFieldIcon }) {
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  wrapper: { marginBottom: 14 },
-  label: { color: colors.text, fontSize: 12, fontWeight: '700', marginBottom: 7 },
+  wrapper: { marginBottom: 16 },
+  label: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginBottom: 7 },
   inputShell: {
-    minHeight: 48,
+    minHeight: 50,
     borderRadius: 14,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
+    backgroundColor: colors.background,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -133,11 +133,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   input: {
     flex: 1,
     color: colors.text,
-    fontSize: 13,
+    fontSize: 14,
     paddingVertical: 12,
     paddingHorizontal: 0,
     borderWidth: 0,
     outlineWidth: 0,
   },
-  errorText: { color: colors.danger, fontSize: 11, fontWeight: '600', marginTop: 5 },
+  errorText: { color: colors.danger, fontSize: 12, fontWeight: '600', marginTop: 6 },
 });

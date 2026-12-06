@@ -28,6 +28,8 @@ import { Division, DivisionMember } from '../features/organization/types/divisio
 import { DashboardHomeScreen } from '../features/dashboard/screens/DashboardHomeScreen';
 import { AlbumScreen } from '../features/album/screens/AlbumScreen';
 import { CalendarScreen } from '../features/calendar/screens/CalendarScreen';
+import { OrganizationBottomTabBar } from './OrganizationBottomTabBar';
+import type { OrganizationTab } from './OrganizationBottomTabBar';
 import { CalendarEvent } from '../features/calendar/types';
 import { DivisionMembersScreen } from '../features/organization/screens/DivisionMembersScreen';
 import { BudgetingScreen } from '../features/budgeting/screens/BudgetingScreen';
@@ -106,6 +108,7 @@ export function RootFlow() {
   const org = useOrganizationFlow();
 
   const [activeView, setActiveView] = useState<ActiveView>('org-list');
+  const [profileReturnView, setProfileReturnView] = useState<'org-list' | 'dashboard' | 'calendar' | 'divisions'>('org-list');
   const [isInvitesModalVisible, setIsInvitesModalVisible] = useState(false);
   const [selectedRundown, setSelectedRundown] = useState<Rundown | null>(null);
   const [selectedCalendarEvent, setSelectedCalendarEvent] = useState<CalendarEvent | null>(null);
@@ -446,7 +449,10 @@ export function RootFlow() {
           onOpenCreateOrg={() => setActiveView('create-org')}
           onOpenJoinOrg={() => org.setIsJoinModalVisible(true)}
           onOpenStatusModal={(item) => org.setStatusModalOrg(item)}
-          onOpenProfile={() => setActiveView('profile')}
+          onOpenProfile={() => {
+            setProfileReturnView('org-list');
+            setActiveView('profile');
+          }}
         />
       )}
 
@@ -475,6 +481,10 @@ export function RootFlow() {
           onOpenDivisions={() => setActiveView('divisions')}
           onOpenTasks={() => setActiveView('organization-tasks')}
           onOpenAlbum={() => setActiveView('album')}
+          onOpenProfile={() => {
+            setProfileReturnView('dashboard');
+            setActiveView('profile');
+          }}
         />
       )}
 
@@ -554,6 +564,10 @@ export function RootFlow() {
           onSwitchTab={(tab) => {
             if (tab === 'home') setActiveView('dashboard');
             else if (tab === 'calendar') setActiveView('calendar');
+            else if (tab === 'profile') {
+              setProfileReturnView('divisions');
+              setActiveView('profile');
+            }
           }}
           onAssignMember={async (memberId, divisionId) => {
             const { data, error } = await supabase
@@ -752,6 +766,10 @@ export function RootFlow() {
           onSwitchTab={(tab) => {
             if (tab === 'home') setActiveView('dashboard');
             else if (tab === 'divisions') setActiveView('divisions');
+            else if (tab === 'profile') {
+              setProfileReturnView('calendar');
+              setActiveView('profile');
+            }
           }}
           onAttachRundown={isExecutive ? (event) => {
             setSelectedCalendarEvent(event);
@@ -925,67 +943,79 @@ export function RootFlow() {
       )}
 
       {activeView === 'profile' && (
-        <ProfileScreen
-          userName={auth.userName || 'User'}
-          userEmail={auth.userEmail || auth.loginEmail}
-          onBack={() => setActiveView('org-list')}
-          onSaveName={async (name) => {
-            const { data: { user }, error: userError } = await supabase.auth.getUser();
+        <View style={styles.root}>
+          <ProfileScreen
+            userName={auth.userName || 'User'}
+            userEmail={auth.userEmail || auth.loginEmail}
+            onBack={() => setActiveView(profileReturnView)}
+            onSaveName={async (name) => {
+              const { data: { user }, error: userError } = await supabase.auth.getUser();
 
-            if (userError || !user) {
-              showToast(
-                'error',
-                'Could not update profile',
-                userError?.message ?? 'Sign in again and retry.',
-              );
-              return false;
-            }
+              if (userError || !user) {
+                showToast(
+                  'error',
+                  'Could not update profile',
+                  userError?.message ?? 'Sign in again and retry.',
+                );
+                return false;
+              }
 
-            const { data, error } = await supabase
-              .from('profiles')
-              .update({ full_name: name })
-              .eq('id', user.id)
-              .select('id')
-              .maybeSingle();
-
-            if (error || !data) {
-              showToast(
-                'error',
-                'Could not update profile',
-                error?.message ?? 'Your profile could not be found.',
-              );
-              return false;
-            }
-
-            const { error: metadataError } = await supabase.auth.updateUser({
-              data: { full_name: name },
-            });
-
-            if (metadataError) {
-              const { error: rollbackError } = await supabase
+              const { data, error } = await supabase
                 .from('profiles')
-                .update({ full_name: auth.userName })
-                .eq('id', user.id);
+                .update({ full_name: name })
+                .eq('id', user.id)
+                .select('id')
+                .maybeSingle();
 
-              showToast(
-                'error',
-                'Profile update incomplete',
-                rollbackError
-                  ? `${metadataError.message} The profile row could not be restored: ${rollbackError.message}`
-                  : metadataError.message,
-              );
+              if (error || !data) {
+                showToast(
+                  'error',
+                  'Could not update profile',
+                  error?.message ?? 'Your profile could not be found.',
+                );
+                return false;
+              }
 
-              return false;
-            }
+              const { error: metadataError } = await supabase.auth.updateUser({
+                data: { full_name: name },
+              });
 
-            return true;
-          }}
-          onSignOut={() => {
-            void auth.handleSignOut().then((signedOut) => {
-              if (signedOut) setActiveView('org-list');
-            });
-          }}
-        />
+              if (metadataError) {
+                const { error: rollbackError } = await supabase
+                  .from('profiles')
+                  .update({ full_name: auth.userName })
+                  .eq('id', user.id);
+
+                showToast(
+                  'error',
+                  'Profile update incomplete',
+                  rollbackError
+                    ? `${metadataError.message} The profile row could not be restored: ${rollbackError.message}`
+                    : metadataError.message,
+                );
+
+                return false;
+              }
+
+              return true;
+            }}
+            onSignOut={() => {
+              void auth.handleSignOut().then((signedOut) => {
+                if (signedOut) setActiveView('org-list');
+              });
+            }}
+          />
+          {profileReturnView !== 'org-list' ? (
+            <OrganizationBottomTabBar
+              activeTab="profile"
+              onSelect={(tab: OrganizationTab) => {
+                if (tab === 'home') setActiveView('dashboard');
+                else if (tab === 'calendar') setActiveView('calendar');
+                else if (tab === 'divisions') setActiveView('divisions');
+              }}
+            />
+          ) : null}
+        </View>
       )}
 
       {isCoordinator

@@ -12,6 +12,9 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
+import { ScreenHeader } from '../../../components/ScreenHeader';
+import { AppSearchBar } from '../../../components/AppSearchBar';
+import { FilterPills } from '../../../components/FilterPills';
 import { NoteAudience, NoteItem } from '../types';
 import { supabase } from '../../../lib/supabase';
 
@@ -229,86 +232,43 @@ export function NotesListScreen({
 
   return (
     <View style={styles.root}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-            <Svg width={20} height={20} viewBox="0 0 24 24">
-              <Path
-                d="M15 18L9 12L15 6"
-                fill="none"
-                stroke={colors.text}
-                strokeWidth={2.4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+      <ScreenHeader
+        title="Notes"
+        subtitle={`${organizationName} · ${notes.length} notes`}
+        onBack={onBack}
+        rightSlot={(
+          <TouchableOpacity
+            style={styles.searchBtn}
+            onPress={() => setIsSearching((prev) => !prev)}
+            hitSlop={8}
+            accessibilityLabel="Toggle search"
+          >
+            <Svg width={18} height={18} viewBox="0 0 24 24">
+              <Circle cx="11" cy="11" r="7" stroke={colors.text} strokeWidth={1.9} fill="none" />
+              <Path d="M16.5 16.5L21 21" stroke={colors.text} strokeWidth={1.9} strokeLinecap="round" />
             </Svg>
           </TouchableOpacity>
-          <View>
-            <Text style={styles.headerTitle}>Notes</Text>
-            <Text style={styles.headerSub}>{organizationName} · {notes.length} notes</Text>
-          </View>
-        </View>
-
-        <TouchableOpacity
-          style={styles.searchBtn}
-          onPress={() => setIsSearching((prev) => !prev)}
-          hitSlop={8}
-        >
-          <Svg width={18} height={18} viewBox="0 0 20 20">
-            <Circle cx="8.5" cy="8.5" r="5.5" stroke={colors.text} strokeWidth={1.8} fill="none" />
-            <Path d="M12.8 12.8L17 17" stroke={colors.text} strokeWidth={1.8} strokeLinecap="round" />
-          </Svg>
-        </TouchableOpacity>
-      </View>
+        )}
+      />
 
       {/* Inline Search Bar */}
       {isSearching && (
-        <View style={styles.searchContainer}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search notes..."
-            placeholderTextColor={colors.placeholder}
+        <View style={styles.searchWrap}>
+          <AppSearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            autoFocus
+            placeholder="Search notes..."
           />
-          {searchQuery ? (
-            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8}>
-              <Text style={styles.clearSearch}>✕</Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       )}
 
-      {/* Horizontal Filter Tabs */}
+      {/* Horizontal Pill Filters */}
       <View style={styles.tabsContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabsScrollContent}
-        >
-          {visibleTabs.map((tab) => {
-            const isActive = activeFilter === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={styles.statusTab}
-                onPress={() => setActiveFilter(tab)}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-              >
-                <View style={styles.statusTabContent}>
-                  <Text style={[styles.statusTabText, isActive && styles.statusTabTextActive]}>
-                    {tab}
-                  </Text>
-                  {isActive && <View style={styles.statusTabIndicator} />}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <FilterPills
+          selected={activeFilter}
+          onSelect={setActiveFilter}
+          items={visibleTabs.map((tab) => ({ id: tab, label: tab }))}
+        />
       </View>
 
       {/* Notes List */}
@@ -444,114 +404,22 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-    backgroundColor: colors.background,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  headerSub: {
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 2,
-  },
   searchBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     backgroundColor: colors.surface,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    borderRadius: 14,
-    marginHorizontal: 20,
+  searchWrap: {
+    paddingHorizontal: 20,
     marginBottom: 8,
-    paddingHorizontal: 14,
-    height: 44,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.text,
-  },
-  clearSearch: {
-    fontSize: 13,
-    color: colors.muted,
-    paddingHorizontal: 6,
   },
   tabsContainer: {
-    marginHorizontal: 20,
-    marginTop: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  tabsScrollContent: {
-    flexDirection: 'row',
-  },
-  statusTab: {
-    width: 110,
-    flexGrow: 0,
-    flexShrink: 0,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusTabContent: {
-    flex: 1,
-    width: '100%',
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  statusTabText: {
-    color: colors.muted,
-    fontWeight: '600',
-    fontSize: 12,
-  },
-  statusTabTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  statusTabIndicator: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.primary,
+    marginBottom: 12,
   },
   scroll: {
     flex: 1,
@@ -559,21 +427,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   content: {
     paddingHorizontal: 20,
     paddingTop: 4,
-    paddingBottom: 90,
+    paddingBottom: 96,
   },
   notesList: {
     gap: 12,
   },
   noteCard: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: 14,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: colors.text,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
   },
   noteTopRow: {
     flexDirection: 'row',
@@ -582,19 +446,20 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 8,
   },
   noteActions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 10 },
-  editNoteAction: { color: colors.primary, fontSize: 11, fontWeight: '800' },
-  scopeLabel: { color: colors.primary, fontSize: 9, fontWeight: '800', textTransform: 'uppercase', marginBottom: 7 },
+  editNoteAction: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  scopeLabel: { color: colors.primary, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', marginBottom: 6 },
   noteTitle: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.text,
+    letterSpacing: -0.2,
     flex: 1,
   },
   noteBody: {
-    fontSize: 12,
-    color: colors.text,
-    lineHeight: 18,
-    marginBottom: 12,
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: 14,
   },
   noteBottomRow: {
     flexDirection: 'row',
@@ -606,47 +471,50 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   dateMeta: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
   },
   calIcon: {
     marginRight: 5,
   },
   dateText: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.muted,
   },
   badgesWrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
     gap: 6,
   },
   badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 8,
   },
   badgeIcon: {
     marginRight: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '700',
   },
   fab: {
     position: 'absolute',
     bottom: 24,
     right: 20,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryDark,
+    shadowColor: colors.primary,
     shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
 });

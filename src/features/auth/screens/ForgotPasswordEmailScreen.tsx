@@ -53,7 +53,7 @@ export function ForgotPasswordEmailScreen({
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  heading: { color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 7 },
-  description: { color: colors.muted, fontSize: 11, lineHeight: 17, marginBottom: 16 },
+  heading: { color: colors.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, marginBottom: 8 },
+  description: { color: colors.muted, fontSize: 13, lineHeight: 19, marginBottom: 20 },
   action: { marginTop: 4 },
 });

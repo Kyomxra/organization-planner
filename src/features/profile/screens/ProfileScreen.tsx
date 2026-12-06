@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -9,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
@@ -30,9 +29,18 @@ export function ProfileScreen({
   onSignOut,
 }: ProfileScreenProps) {
   const { colors, mode, setMode } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, mode), [colors, mode]);
   const [displayName, setDisplayName] = useState(userName);
   const [isSavingName, setIsSavingName] = useState(false);
+
+  const initials = userName
+    .split(/\s+/)
+    .map((part) => part[0] ?? '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'U';
+
+  const hasNameChanges = displayName.trim() !== userName.trim();
 
   const handleSaveName = async () => {
     const name = displayName.trim();
@@ -52,280 +60,347 @@ export function ProfileScreen({
 
   return (
     <View style={styles.root}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path
-              d="M15 18L9 12L15 6"
-              fill="none"
-              stroke={colors.text}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <View style={styles.spacer} />
+      {/* Deep Brand Hero Header */}
+      <View style={styles.heroHeader}>
+        {/* Top Navigation Row */}
+        <View style={styles.topNav}>
+          <TouchableOpacity onPress={onBack} style={styles.heroBackBtn} hitSlop={10} accessibilityLabel="Go back">
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path
+                d="M15 18L9 12L15 6"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </TouchableOpacity>
+          <Text style={styles.heroTitle}>Profile</Text>
+        </View>
+
+        {/* Centered Avatar + Name */}
+        <View style={styles.heroProfile}>
+          <View style={styles.avatarRingOuter}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarInitials}>{initials}</Text>
+            </View>
+          </View>
+          <Text style={styles.heroName}>{userName}</Text>
+          <Text style={styles.heroEmail}>{userEmail}</Text>
+        </View>
       </View>
 
+      {/* Rounded Sheet Body */}
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
+        style={styles.sheetScroll}
+        contentContainerStyle={styles.sheetContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Account Avatar */}
-        <View style={styles.avatarWrap}>
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarInitials}>
-              {userName.split(/\s+/).map((part) => part[0] ?? '').join('').slice(0, 2).toUpperCase()}
-            </Text>
-          </View>
-        </View>
-
-        {/* Account Info Heading */}
-        <Text style={styles.sectionHeading}>Account info</Text>
-
-        <View style={styles.formGroup}>
-          {/* Account name */}
-          <View style={styles.fieldBoxWhite}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" style={styles.fieldIcon}>
-              <Circle cx="12" cy="8" r="4" fill="none" stroke={colors.text} strokeWidth={1.8} />
-              <Path d="M4 20C4 16 7.5 14 12 14C16.5 14 20 16 20 20" stroke={colors.text} strokeWidth={1.8} fill="none" strokeLinecap="round" />
-            </Svg>
-            <TextInput
-              style={styles.fieldValueText}
-              value={displayName}
-              onChangeText={setDisplayName}
-              placeholder="Your name"
-              accessibilityLabel="Account name"
-            />
-          </View>
-
-          <TouchableOpacity
-            style={styles.saveProfileBtn}
-            onPress={() => { void handleSaveName(); }}
-            disabled={isSavingName}
-          >
-            <Text style={styles.saveProfileText}>{isSavingName ? 'Saving…' : 'Save name'}</Text>
-          </TouchableOpacity>
-
-          {/* Email Address */}
-          <View style={styles.fieldBoxWhite}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" style={styles.fieldIcon}>
-              <Path d="M4 4H20C21.1 4 22 4.9 22 6V18C22 19.1 21.1 20 20 20H4C2.9 20 2 19.1 2 18V6C2 4.9 2.9 4 4 4Z" stroke={colors.text} strokeWidth={1.8} fill="none" />
-              <Path d="M22 6L12 13L2 6" stroke={colors.text} strokeWidth={1.8} strokeLinecap="round" fill="none" />
-            </Svg>
-            <Text style={styles.fieldValueText}>{userEmail}</Text>
-          </View>
-
-          <View style={styles.appearanceSection}>
-            <Text style={styles.sectionHeading}>Appearance</Text>
-            <View style={styles.appearanceRow}>
-              <View style={styles.appearanceCopy}>
-                <Text style={styles.appearanceTitle}>Dark mode</Text>
-                <Text style={styles.appearanceDescription}>
-                  {mode === 'dark' ? 'On' : 'Off'}
-                </Text>
-              </View>
-              <Switch
-                accessibilityLabel="Dark mode"
-                value={mode === 'dark'}
-                onValueChange={(enabled) => {
-                  void setMode(enabled ? 'dark' : 'light');
-                }}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={colors.surface}
-                ios_backgroundColor={colors.border}
+        <Text style={styles.sectionHeading}>Account</Text>
+        <View style={styles.groupedCard}>
+          {/* Account Name */}
+          <View style={styles.rowItem}>
+            <View style={[styles.rowIconBox, { backgroundColor: colors.primarySoft }]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Circle cx="12" cy="8" r="4" fill="none" stroke={colors.primary} strokeWidth={1.9} />
+                <Path d="M4 20C4 16 7.5 14 12 14C16.5 14 20 16 20 20" stroke={colors.primary} strokeWidth={1.9} fill="none" strokeLinecap="round" />
+              </Svg>
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={styles.rowMicroLabel}>Full name</Text>
+              <TextInput
+                style={styles.nameInput}
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder="Your name"
+                placeholderTextColor={colors.placeholder}
+                accessibilityLabel="Account name"
               />
             </View>
+            <TouchableOpacity
+              style={[styles.inlineSavePill, !hasNameChanges && styles.inlineSavePillMuted]}
+              onPress={() => { void handleSaveName(); }}
+              disabled={isSavingName}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.inlineSaveText, !hasNameChanges && styles.inlineSaveTextMuted]}>
+                {isSavingName ? 'Saving…' : 'Save name'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          {/* 5. Log Out Button */}
-          <TouchableOpacity
-            style={styles.logoutBtn}
-            onPress={handleLogoutPress}
-            activeOpacity={0.88}
-          >
-            <View style={styles.logoutLeft}>
-              <Svg width={20} height={20} viewBox="0 0 24 24" style={styles.logoutIcon}>
-                <Path d="M9 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H9" stroke={colors.surface} strokeWidth={2} strokeLinecap="round" fill="none" />
-                <Path d="M16 17L21 12L16 7" stroke={colors.surface} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                <Path d="M21 12H9" stroke={colors.surface} strokeWidth={2} strokeLinecap="round" fill="none" />
+          <View style={styles.rowDivider} />
+
+          {/* Email */}
+          <View style={styles.rowItem}>
+            <View style={[styles.rowIconBox, { backgroundColor: colors.secondarySoft }]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Path d="M4 4H20C21.1 4 22 4.9 22 6V18C22 19.1 21.1 20 20 20H4C2.9 20 2 19.1 2 18V6C2 4.9 2.9 4 4 4Z" stroke={colors.secondary} strokeWidth={1.9} fill="none" />
+                <Path d="M22 6L12 13L2 6" stroke={colors.secondary} strokeWidth={1.9} strokeLinecap="round" fill="none" />
               </Svg>
-              <Text style={styles.logoutText}>Log out</Text>
             </View>
-            <Svg width={16} height={16} viewBox="0 0 20 20">
-              <Path d="M7 4L13 10L7 16" fill="none" stroke={colors.surface} strokeWidth={2.4} strokeLinecap="round" />
-            </Svg>
-          </TouchableOpacity>
+            <View style={styles.rowBody}>
+              <Text style={styles.rowMicroLabel}>Email address</Text>
+              <Text style={styles.rowValue}>{userEmail}</Text>
+            </View>
+          </View>
         </View>
+
+        <Text style={styles.sectionHeading}>Preferences</Text>
+        <View style={styles.groupedCard}>
+          <View style={styles.rowItem}>
+            <View style={[styles.rowIconBox, { backgroundColor: colors.accentSoft }]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Path
+                  d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                  stroke={colors.accent}
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </Svg>
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={styles.rowTitle}>Dark mode</Text>
+              <Text style={styles.rowSubtitle}>
+                {mode === 'dark' ? 'On' : 'Off'}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Dark mode"
+              value={mode === 'dark'}
+              onValueChange={(enabled) => {
+                void setMode(enabled ? 'dark' : 'light');
+              }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor={colors.border}
+            />
+          </View>
+        </View>
+
+        {/* Bottom Log Out Row */}
+        <TouchableOpacity
+          style={styles.logoutCard}
+          onPress={handleLogoutPress}
+          activeOpacity={0.85}
+        >
+          <View style={styles.logoutLeft}>
+            <View style={[styles.rowIconBox, { backgroundColor: colors.dangerSoft }]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Path
+                  d="M9 21H5C4.5 21 4 20.8 3.6 20.4C3.2 20 3 19.5 3 19V5C3 4.5 3.2 4 3.6 3.6C4 3.2 4.5 3 5 3H9"
+                  stroke={colors.danger}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <Path d="M16 17L21 12L16 7M21 12H9" stroke={colors.danger} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </View>
+            <Text style={styles.logoutCardText}>Log out</Text>
+          </View>
+          <Svg width={16} height={16} viewBox="0 0 20 20">
+            <Path d="M7 4L13 10L7 16" fill="none" stroke={colors.danger} strokeWidth={2} strokeLinecap="round" />
+          </Svg>
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
 }
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: colors.background,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  spacer: {
-    width: 36,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  avatarWrap: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  avatarCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  avatarInitials: {
-    color: colors.surface,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  sectionHeading: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 14,
-  },
-  formGroup: {
-    gap: 12,
-  },
-  fieldBoxGrey: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceSubtle,
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    height: 52,
-  },
-  fieldBoxWhite: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    height: 52,
-  },
-  fieldIcon: {
-    marginRight: 12,
-  },
-  fieldValueText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  saveProfileBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.primarySoft,
-  },
-  saveProfileText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  appearanceSection: {
-    marginTop: 8,
-  },
-  appearanceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  appearanceCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  appearanceTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  appearanceDescription: {
-    color: colors.muted,
-    fontSize: 12,
-  },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.error500,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    height: 54,
-    marginTop: 6,
-    shadowColor: colors.error500,
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  logoutLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  logoutIcon: {
-    marginRight: 10,
-  },
-  logoutText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-});
+const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
+  const heroBg = mode === 'dark' ? '#0F1E42' : colors.primaryDark;
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    heroHeader: {
+      backgroundColor: heroBg,
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      paddingBottom: 42,
+    },
+    topNav: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      marginBottom: 22,
+    },
+    heroBackBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: 'rgba(255,255,255,0.14)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: '#FFFFFF',
+      letterSpacing: -0.3,
+      marginLeft: 12,
+    },
+    heroProfile: {
+      alignItems: 'center',
+    },
+    avatarRingOuter: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
+      borderWidth: 2.5,
+      borderColor: colors.accent,
+      padding: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
+    avatarCircle: {
+      width: '100%',
+      height: '100%',
+      borderRadius: 44,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarInitials: {
+      color: '#FFFFFF',
+      fontSize: 28,
+      fontWeight: '800',
+      letterSpacing: -0.5,
+    },
+    heroName: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      letterSpacing: -0.3,
+    },
+    heroEmail: {
+      fontSize: 13,
+      color: 'rgba(255,255,255,0.72)',
+      marginTop: 4,
+    },
+    sheetScroll: {
+      flex: 1,
+      backgroundColor: colors.background,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      marginTop: -24,
+    },
+    sheetContent: {
+      paddingHorizontal: 20,
+      paddingTop: 24,
+      paddingBottom: 40,
+    },
+    sectionHeading: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.muted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+      marginBottom: 10,
+      marginTop: 6,
+      marginLeft: 4,
+    },
+    groupedCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 20,
+    },
+    rowItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 13,
+      gap: 12,
+    },
+    rowDivider: {
+      height: 1,
+      backgroundColor: colors.borderSubtle,
+      marginLeft: 50,
+    },
+    rowIconBox: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rowBody: {
+      flex: 1,
+    },
+    rowMicroLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.muted,
+      marginBottom: 2,
+    },
+    nameInput: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.text,
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+    },
+    rowValue: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    rowTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    rowSubtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 2,
+    },
+    inlineSavePill: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+    },
+    inlineSavePillMuted: {
+      backgroundColor: colors.primarySoft,
+    },
+    inlineSaveText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    inlineSaveTextMuted: {
+      color: colors.primary,
+    },
+    logoutCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    logoutLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    logoutCardText: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.danger,
+    },
+  });
+};

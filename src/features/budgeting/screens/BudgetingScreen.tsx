@@ -11,6 +11,7 @@ import {
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { ScreenHeader } from '../../../components/ScreenHeader';
 import { showMessage, showToast } from '../../auth/utils/feedback';
 import {
   ExpenseItem,
@@ -79,8 +80,8 @@ export function BudgetingScreen({
   canAddExpense = true,
   canReviewTransactions = true,
 }: BudgetingScreenProps) {
-  const { colors } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { colors, mode } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, mode), [colors, mode]);
   const [incomes, setIncomes] = useState<IncomeItem[]>([]);
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [fromDate, setFromDate] = useState('');
@@ -528,25 +529,7 @@ export function BudgetingScreen({
 
   return (
     <View style={styles.root}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-            <Svg width={20} height={20} viewBox="0 0 24 24">
-              <Path
-                d="M15 18L9 12L15 6"
-                fill="none"
-                stroke={colors.text}
-                strokeWidth={2.4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Budgeting</Text>
-        </View>
-
-      </View>
+      <ScreenHeader title="Budgeting" subtitle="Organization finances" onBack={onBack} />
 
       <ScrollView
         style={styles.scroll}
@@ -554,18 +537,24 @@ export function BudgetingScreen({
         showsVerticalScrollIndicator={false}
       >
         {isLoading && <Text style={styles.emptyTableText}>Loading transactions...</Text>}
-        {/* Top Summary Card */}
+        {/* Top Summary Card (Fintech Hero Style) */}
         <View style={styles.summaryCard}>
+          <View style={styles.summaryWatermark} pointerEvents="none">
+            <Svg width={170} height={170} viewBox="0 0 170 170">
+              <Circle cx="130" cy="34" r="52" stroke="rgba(255,255,255,0.08)" strokeWidth={1.5} fill="none" />
+              <Circle cx="130" cy="34" r="78" stroke="rgba(255,255,255,0.05)" strokeWidth={1.5} fill="none" />
+            </Svg>
+          </View>
           <Text style={styles.summarySubLabel}>Total Budget Available</Text>
           <Text style={styles.summaryAmount}>Rp{formatAmount(Math.max(availableBudget, 0))}</Text>
 
           {/* Stats Row */}
           <View style={styles.statsRow}>
-            <View>
+            <View style={styles.statMiniCard}>
               <Text style={styles.statLabel}>Revenue</Text>
               <Text style={styles.revenueText}>+ Rp{formatAmount(subtotalIncome)}</Text>
             </View>
-            <View>
+            <View style={styles.statMiniCard}>
               <Text style={styles.statLabel}>Expenditures</Text>
               <Text style={styles.expenditureText}>- Rp{formatAmount(subtotalExpense)}</Text>
             </View>
@@ -632,26 +621,19 @@ export function BudgetingScreen({
         <View style={styles.tableSection}>
           <Text style={styles.tableTitle}>Revenue details</Text>
           <View style={styles.tableCard}>
-            {/* Header */}
-            <View style={styles.tableHeader}>
-              <Text style={[styles.thText, { width: 30 }]}>No</Text>
-              <Text style={[styles.thText, { width: 65 }]}>Date</Text>
-              <Text style={[styles.thText, { flex: 1 }]}>From</Text>
-              <Text style={[styles.thText, { width: 90, textAlign: 'right' }]}>Total (Rp)</Text>
-            </View>
-
-            {/* Rows */}
             {!isLoading && incomes.length === 0 && (
               <Text style={styles.emptyTableText}>No revenue in this date range.</Text>
             )}
             {incomes.map((item, idx) => (
-              <View key={item.id} style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}>
-                <Text style={[styles.tdText, { width: 30 }]}>{item.no}</Text>
-                <Text style={[styles.tdText, { width: 65 }]}>{item.date}</Text>
-                <Text style={[styles.tdText, { flex: 1, fontWeight: '700' }]}>{item.from}</Text>
-                <Text style={[styles.tdText, { width: 90, textAlign: 'right', fontWeight: '700' }]}>
-                  {item.total}
-                </Text>
+              <View key={item.id} style={[styles.transactionRow, idx % 2 === 1 && styles.transactionRowAlt]}>
+                <Text style={styles.transactionDate}>{item.date}</Text>
+                <View style={styles.transactionInfo}>
+                  <Text style={styles.transactionTitle} numberOfLines={1}>{item.from}</Text>
+                  {item.description ? (
+                    <Text style={styles.transactionDescription} numberOfLines={1}>{item.description}</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.transactionAmount}>Rp{item.total}</Text>
               </View>
             ))}
 
@@ -673,30 +655,19 @@ export function BudgetingScreen({
         <View style={styles.tableSection}>
           <Text style={styles.tableTitle}>Expense details</Text>
           <View style={styles.tableCard}>
-            {/* Header */}
-            <View style={styles.tableHeader}>
-              <Text style={[styles.thText, { width: 28 }]}>No</Text>
-              <Text style={[styles.thText, { width: 60 }]}>Date</Text>
-              <Text style={[styles.thText, { flex: 1 }]}>Type of cost</Text>
-              <Text style={[styles.thText, { width: 85, textAlign: 'right' }]}>Total (Rp)</Text>
-              <Text style={[styles.thText, { width: 44, textAlign: 'center' }]}>Receipt</Text>
-            </View>
-
-            {/* Rows */}
             {!isLoading && expenses.length === 0 && (
               <Text style={styles.emptyTableText}>No expenses in this date range.</Text>
             )}
             {expenses.map((item, idx) => (
               <TouchableOpacity
                 key={item.id}
-                style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
+                style={[styles.transactionRow, idx % 2 === 1 && styles.transactionRowAlt]}
                 onPress={() => openExpenseDetails(item)}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.tdText, { width: 28 }]}>{item.no}</Text>
-                <Text style={[styles.tdText, { width: 60 }]}>{item.date}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.tdText, { fontWeight: '700' }]}>{item.typeOfCost}</Text>
+                <Text style={styles.transactionDate}>{item.date}</Text>
+                <View style={styles.transactionInfo}>
+                  <Text style={styles.transactionTitle} numberOfLines={1}>{item.typeOfCost}</Text>
                   {item.status && (
                     <View style={[
                       styles.statusPill,
@@ -715,20 +686,20 @@ export function BudgetingScreen({
                     </View>
                   )}
                 </View>
-                <Text style={[styles.tdText, { width: 85, textAlign: 'right', fontWeight: '700' }]}>
-                  {item.total}
-                </Text>
-                <View style={styles.proveCell}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24">
-                    <Path
-                      d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z"
-                      fill="none"
-                      stroke={item.status === 'PENDING' ? colors.warning : colors.primary}
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                    />
-                    <Path d="M14 2V8H20M16 13H8M16 17H8M10 9H8" stroke={item.status === 'PENDING' ? colors.warning : colors.primary} strokeWidth={1.8} strokeLinecap="round" />
-                  </Svg>
+                <View style={styles.transactionTrailing}>
+                  <Text style={styles.transactionAmount}>Rp{item.total}</Text>
+                  <View style={styles.proveCell}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24">
+                      <Path
+                        d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z"
+                        fill="none"
+                        stroke={item.status === 'PENDING' ? colors.warning : colors.primary}
+                        strokeWidth={1.8}
+                        strokeLinecap="round"
+                      />
+                      <Path d="M14 2V8H20M16 13H8M16 17H8M10 9H8" stroke={item.status === 'PENDING' ? colors.warning : colors.primary} strokeWidth={1.8} strokeLinecap="round" />
+                    </Svg>
+                  </View>
                 </View>
               </TouchableOpacity>
             ))}
@@ -900,128 +871,117 @@ export function BudgetingScreen({
   );
 }
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({
+const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
+  const heroBg = mode === 'dark' ? '#0F1E42' : colors.primaryDark;
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: colors.background,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
   },
   scroll: {
     flex: 1,
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 6,
     paddingBottom: 40,
     gap: 18,
   },
   summaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.text,
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
+    backgroundColor: heroBg,
+    borderRadius: 24,
+    padding: 22,
+    overflow: 'hidden',
+    position: 'relative',
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+  },
+  summaryWatermark: {
+    position: 'absolute',
+    top: -12,
+    right: -14,
   },
   summarySubLabel: {
-    fontSize: 11,
-    color: colors.muted,
-    marginBottom: 2,
+    fontSize: 12,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.75)',
+    marginBottom: 4,
   },
   summaryAmount: {
-    fontSize: 23,
+    fontSize: 28,
     fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.5,
-    marginBottom: 14,
+    color: '#FFFFFF',
+    letterSpacing: -0.7,
+    marginBottom: 18,
   },
   statsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.background,
+    gap: 10,
+    marginBottom: 18,
+  },
+  statMiniCard: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   statLabel: {
     fontSize: 11,
-    color: colors.muted,
-    marginBottom: 2,
+    color: 'rgba(255,255,255,0.72)',
+    marginBottom: 3,
   },
   revenueText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: colors.success500,
+    fontWeight: '700',
+    color: '#6EE7B7',
   },
   expenditureText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: colors.error500,
+    fontWeight: '700',
+    color: '#FCA5A5',
   },
   progressRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 7,
   },
   progressLabel: {
-    fontSize: 11,
-    color: colors.muted,
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.75)',
   },
   progressPercentage: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   progressBarTrack: {
     width: '100%',
     height: 7,
     borderRadius: 4,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
     borderRadius: 4,
-    backgroundColor: colors.primary,
+    backgroundColor: '#FFFFFF',
   },
   filterCard: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    shadowColor: colors.text,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   filterRow: {
     flexDirection: 'row',
@@ -1174,24 +1134,25 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     textAlign: 'center',
   },
   searchBtn: {
-    height: 44,
+    height: 46,
     backgroundColor: colors.primary,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchBtnText: {
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   tableSection: {
     gap: 10,
   },
   tableTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
     color: colors.text,
+    letterSpacing: -0.2,
   },
   tableCard: {
     backgroundColor: colors.surface,
@@ -1200,39 +1161,56 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  tableHeader: {
+  transactionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primary,
+    minHeight: 66,
     paddingHorizontal: 14,
     paddingVertical: 10,
-  },
-  thText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.surface,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: colors.background,
+    borderBottomColor: colors.borderSubtle,
   },
-  tableRowAlt: {
+  transactionRowAlt: {
     backgroundColor: colors.background,
   },
-  tdText: {
+  transactionDate: {
+    width: 52,
+    color: colors.muted,
     fontSize: 11,
+    fontWeight: '600',
+    marginRight: 10,
+  },
+  transactionInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  transactionTitle: {
     color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  transactionDescription: {
+    color: colors.muted,
+    fontSize: 11,
+    marginTop: 3,
+  },
+  transactionAmount: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'right',
+  },
+  transactionTrailing: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    marginLeft: 10,
   },
   statusPill: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
-    marginTop: 3,
+    marginTop: 4,
   },
   statusPillPending: {
     backgroundColor: colors.warningSoft,
@@ -1245,7 +1223,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   statusPillText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   statusPillTextPending: {
@@ -1258,64 +1236,63 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.dangerText,
   },
   proveCell: {
-    width: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 4,
   },
   tableFooterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     backgroundColor: colors.primarySoft,
   },
   footerLabel: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
     color: colors.text,
   },
   footerValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.primary,
   },
   addIncomeBtn: {
-    height: 42,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: 14,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   addIncomeBtnText: {
     color: colors.primary,
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
   },
   addExpenseBtn: {
-    height: 44,
-    borderRadius: 12,
+    height: 48,
+    borderRadius: 14,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
   addExpenseBtnText: {
-    color: colors.surface,
-    fontSize: 12,
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   pendingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.warning100,
-    borderRadius: 14,
+    backgroundColor: colors.warningSoft,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     marginBottom: 20,
   },
   pendingLeft: {
@@ -1324,23 +1301,24 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
   },
   checkIconBox: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.warning,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 10,
   },
   pendingBannerText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.warning500,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.warningText,
   },
   pendingChevron: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.warning500,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.warningText,
   },
-});
+  });
+};
