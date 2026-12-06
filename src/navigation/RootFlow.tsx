@@ -212,7 +212,7 @@ export function RootFlow() {
     }
 
     if (
-      (activeView === 'notes-new' || activeView === 'notes-voice' || activeView === 'notes-voice-review')
+      (activeView === 'notes-voice' || activeView === 'notes-voice-review')
       && isMember
     ) {
       setActiveView('notes-list');
@@ -870,7 +870,14 @@ export function RootFlow() {
           role={noteRole}
           divisionId={selectedOrg?.divisionId}
           onBack={() => setActiveView('dashboard')}
-          onOpenNoteType={() => setShowNoteTypeModal(true)}
+          onCreateNote={() => {
+            if (isMember) {
+              setEditingNote(null);
+              navigateTo('notes-new');
+              return;
+            }
+            setShowNoteTypeModal(true);
+          }}
           onOpenEditNote={(note) => {
             setEditingNote(note);
             navigateTo('notes-new');

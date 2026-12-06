@@ -54,6 +54,8 @@ export function NewNoteScreen({
     isAllMembers: false,
   });
   const [divisions, setDivisions] = useState<{ id: string; name: string }[]>([]);
+  const onlyMe = role === 'member' || note?.isMemberPrivate === true;
+  const isAudienceLocked = onlyMe || !!note;
 
   useEffect(() => {
     if (note) {
@@ -62,6 +64,7 @@ export function NewNoteScreen({
       setAudienceText(note.scopeLabel);
       return;
     }
+    if (role === 'member') return;
     if (role !== 'executive') {
       setDivisions(divisionId && divisionName ? [{ id: divisionId, name: divisionName }] : []);
       return;
@@ -99,7 +102,7 @@ export function NewNoteScreen({
     }
 
     if (
-      audienceSelection.isDivision &&
+      !onlyMe && audienceSelection.isDivision &&
       audienceSelection.selectedDivisions.length === 0
     ) {
       showMessage(
@@ -148,7 +151,7 @@ export function NewNoteScreen({
         author_id: user.id,
         title: title.trim(),
         content: content.trim(),
-        share_with_all_members: role === 'executive' && audienceSelection.isAllMembers,
+        share_with_all_members: !onlyMe && role === 'executive' && audienceSelection.isAllMembers,
       })
       .select('id')
       .single();
@@ -174,7 +177,7 @@ export function NewNoteScreen({
           )
         : Promise.resolve({ error: null }),
 
-      audienceSelection.selectedDivisions.length
+      !onlyMe && audienceSelection.selectedDivisions.length
         ? supabase.from('note_audience_divisions').insert(
             audienceSelection.selectedDivisions.map((divisionId) => ({
               organization_id: organizationId,
@@ -206,7 +209,7 @@ export function NewNoteScreen({
     showToast(
       'success',
       'Note Saved',
-      `Your note "${title.trim()}" is visible to ${audienceText}.`,
+      `Your note "${title.trim()}" is visible to ${onlyMe ? 'Only Me' : audienceText}.`,
     );
     onSaveSuccess?.();
     onBack();
@@ -296,9 +299,9 @@ export function NewNoteScreen({
 
         <TouchableOpacity
           style={styles.visibleCard}
-          onPress={note ? undefined : handleOpenAudienceModal}
+          onPress={isAudienceLocked ? undefined : handleOpenAudienceModal}
           activeOpacity={0.85}
-          disabled={!!note}
+          disabled={isAudienceLocked}
         >
           <View style={styles.eyeIconBox}>
             <Svg width={18} height={18} viewBox="0 0 24 24">
@@ -321,7 +324,7 @@ export function NewNoteScreen({
 
           <View style={styles.visibleInfo}>
             <Text style={styles.visibleTitle}>Visible to</Text>
-            <Text style={styles.visibleSub}>{note ? 'Scope cannot be changed while editing' : 'Choose who can access this note'}</Text>
+            <Text style={styles.visibleSub}>{onlyMe ? 'Only you can access this note' : note ? 'Scope cannot be changed while editing' : 'Choose who can access this note'}</Text>
           </View>
 
           <View style={styles.visiblePill}>
@@ -348,28 +351,30 @@ export function NewNoteScreen({
                 fill="none"
               />
             </Svg>
-            <Text style={styles.visiblePillText}>{audienceText}</Text>
+            <Text style={styles.visiblePillText}>{onlyMe ? 'Only Me' : audienceText}</Text>
           </View>
 
-          <Svg
-            width={14}
-            height={14}
-            viewBox="0 0 20 20"
-            style={styles.chevronIcon}
-          >
-            <Path
-              d="M7 4L13 10L7 16"
-              fill="none"
-              stroke={colors.muted}
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-          </Svg>
+          {!onlyMe && (
+            <Svg
+              width={14}
+              height={14}
+              viewBox="0 0 20 20"
+              style={styles.chevronIcon}
+            >
+              <Path
+                d="M7 4L13 10L7 16"
+                fill="none"
+                stroke={colors.muted}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            </Svg>
+          )}
         </TouchableOpacity>
       </ScrollView>
 
       <NoteAudienceModal
-        visible={isAudienceModalOpen}
+        visible={!isAudienceLocked && isAudienceModalOpen}
         onClose={() => setIsAudienceModalOpen(false)}
         selection={audienceSelection}
         divisions={divisions}

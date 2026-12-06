@@ -19,6 +19,7 @@ export interface NoteBadge {
 export interface NoteItem {
   id: string;
   authorId: string;
+  isMemberPrivate: boolean;
   title: string;
   content: string;
   dateLabel: string;

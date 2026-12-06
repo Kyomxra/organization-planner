@@ -24,7 +24,7 @@ interface NotesListScreenProps {
   role?: 'executive' | 'coordinator' | 'member';
   divisionId?: string | null;
   onBack: () => void;
-  onOpenNoteType: () => void;
+  onCreateNote: () => void;
   onOpenEditNote: (note: NoteItem) => void;
 }
 
@@ -37,7 +37,7 @@ const filterTabs: NoteAudience[] = [
   'Members',
 ];
 const coordinatorFilterTabs: NoteAudience[] = ['Organization', 'My Division', 'Personal'];
-const memberFilterTabs: NoteAudience[] = ['Personal'];
+const memberFilterTabs: NoteAudience[] = ['All', 'Personal', 'Organization'];
 
 export function NotesListScreen({
   organizationId,
@@ -45,7 +45,7 @@ export function NotesListScreen({
   role = 'executive',
   divisionId = null,
   onBack,
-  onOpenNoteType,
+  onCreateNote,
   onOpenEditNote,
 }: NotesListScreenProps) {
   const { colors } = useAppTheme();
@@ -75,7 +75,7 @@ export function NotesListScreen({
     setCurrentUserId(user.id);
     const { data: noteRows, error } = await supabase
       .from('notes')
-      .select('id, author_id, title, content, share_with_all_members, created_at')
+      .select('id, author_id, title, content, share_with_all_members, is_member_private, created_at')
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
 
@@ -155,6 +155,7 @@ export function NotesListScreen({
       return {
         id: note.id,
         authorId: note.author_id,
+        isMemberPrivate: note.is_member_private,
         title: note.title,
         content: note.content,
         dateLabel: new Date(note.created_at).toLocaleString(undefined, {
@@ -170,7 +171,7 @@ export function NotesListScreen({
       };
     }));
     setIsLoading(false);
-  }, [organizationId, roleBadges]);
+  }, [divisionId, organizationId, roleBadges]);
 
   useEffect(() => {
     void loadNotes();
@@ -182,8 +183,14 @@ export function NotesListScreen({
     const matchesSearch =
       note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       note.content.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesFilter && matchesSearch;
+    const matchesMemberScope = role !== 'member' || activeFilter === 'All' || (
+      activeFilter === 'Personal'
+        ? note.scopeLabel === 'Personal' && note.authorId === currentUserId
+        : note.shareWithAllMembers
+    );
+    return matchesFilter && matchesSearch && matchesMemberScope;
   });
+  const visibleNoteCount = filteredNotes.length;
   const visibleTabs = role === 'executive'
     ? filterTabs
     : role === 'member'
@@ -207,10 +214,9 @@ export function NotesListScreen({
   };
 
   const canDeleteNote = (note: NoteItem) => (
-    role !== 'member' && (
-    note.scopeLabel === 'Personal'
+    note.isMemberPrivate || note.scopeLabel === 'Personal'
       ? note.authorId === currentUserId
-      : role === 'executive'
+      : role !== 'member' && (role === 'executive'
         || (
           note.scopeLabel === 'Division'
           && !!divisionId
@@ -218,7 +224,7 @@ export function NotesListScreen({
           && note.divisionIds.every((id) => id === divisionId)
           && (role === 'coordinator' || note.authorId === currentUserId)
         )
-    )
+      )
   );
 
   const confirmDeleteNote = (note: NoteItem) => {
@@ -234,7 +240,7 @@ export function NotesListScreen({
     <View style={styles.root}>
       <ScreenHeader
         title="Notes"
-        subtitle={`${organizationName} · ${notes.length} notes`}
+        subtitle={`${organizationName} · ${visibleNoteCount} ${visibleNoteCount === 1 ? 'note' : 'notes'}`}
         onBack={onBack}
         rightSlot={(
           <TouchableOpacity
@@ -278,7 +284,7 @@ export function NotesListScreen({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.notesList}>
-          {!isLoading && filteredNotes.length === 0 && (
+          {!isLoading && visibleNoteCount === 0 && (
             <View style={styles.noteCard}>
               <Text style={styles.noteTitle}>No notes found</Text>
               <Text style={styles.noteBody}>
@@ -381,20 +387,17 @@ export function NotesListScreen({
         </View>
       </ScrollView>
 
-      {/* Floating Action Button (FAB) */}
-      {role !== 'member' && (
-        <TouchableOpacity
-          style={styles.fab}
-          onPress={onOpenNoteType}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Create note"
-        >
-          <Svg width={22} height={22} viewBox="0 0 24 24">
-            <Path d="M12 5V19M5 12H19" stroke={colors.surface} strokeWidth={2.4} strokeLinecap="round" />
-          </Svg>
-        </TouchableOpacity>
-      )}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={onCreateNote}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Create note"
+      >
+        <Svg width={22} height={22} viewBox="0 0 24 24">
+          <Path d="M12 5V19M5 12H19" stroke={colors.surface} strokeWidth={2.4} strokeLinecap="round" />
+        </Svg>
+      </TouchableOpacity>
     </View>
   );
 }
