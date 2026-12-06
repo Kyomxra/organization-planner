@@ -9,6 +9,8 @@ type PasswordSheet = 'none' | 'email' | 'verify' | 'reset' | 'success';
 
 /** Seconds a user must wait before requesting another reset code. */
 const RESEND_COOLDOWN_SECONDS = 60;
+/** How long the opening splash stays up, within the 2–3 second range. */
+const SPLASH_DURATION_MS = 2500;
 
 export function useAuthFlow() {
   const [splashDone, setSplashDone] = useState(false);
@@ -43,6 +45,20 @@ export function useAuthFlow() {
 
   useEffect(() => {
     let isMounted = true;
+    let sessionSettled = false;
+    let splashTimer: ReturnType<typeof setTimeout> | undefined;
+    const splashStartedAt = Date.now();
+    const finishSplash = () => {
+      if (!isMounted || !sessionSettled) return;
+      const remaining = SPLASH_DURATION_MS - (Date.now() - splashStartedAt);
+      if (remaining <= 0) {
+        setSplashDone(true);
+        return;
+      }
+      splashTimer = setTimeout(() => {
+        if (isMounted) setSplashDone(true);
+      }, remaining);
+    };
     const applySession = (session: Session | null) => {
       setIsAuthenticated(Boolean(session));
       setUserId(session?.user.id ?? null);
@@ -64,18 +80,21 @@ export function useAuthFlow() {
       } else {
         applySession(data.session);
       }
-      setSplashDone(true);
+      sessionSettled = true;
+      finishSplash();
     }).catch((error: unknown) => {
       if (!isMounted) return;
       showMessage(
         'Session error',
         error instanceof Error ? error.message : 'Could not restore your sign-in session.',
       );
-      setSplashDone(true);
+      sessionSettled = true;
+      finishSplash();
     });
 
     return () => {
       isMounted = false;
+      if (splashTimer) clearTimeout(splashTimer);
       subscription.unsubscribe();
     };
   }, []);
