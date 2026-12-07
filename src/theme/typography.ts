@@ -1,94 +1,90 @@
 import { Platform, TextStyle } from 'react-native';
 
-/**
- * Modern Design System Typography
- * Uses platform-optimized native fonts (San Francisco on iOS, Roboto/sans-serif on Android)
- * with refined letter spacing, lineHeight, and weight scale.
- */
 export const typography: { [key: string]: TextStyle } = {
-  // Large Headings (Page titles, major welcomes)
+  // Headings
   h1: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '700',
-    letterSpacing: -0.8,
-    lineHeight: 38,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    letterSpacing: -0.7,
+    lineHeight: 36,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
   },
   h2: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
-    letterSpacing: -0.5,
-    lineHeight: 30,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    letterSpacing: -0.4,
+    lineHeight: 28,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
   },
   h3: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '600',
     letterSpacing: -0.3,
-    lineHeight: 22,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    lineHeight: 24,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium', default: 'sans-serif' }),
   },
   h4: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
-    letterSpacing: -0.2,
-    lineHeight: 20,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif' }),
-  },
-
-  // Body Text
-  bodyLarge: {
-    fontSize: 15,
-    fontWeight: '400',
     letterSpacing: -0.1,
     lineHeight: 22,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif' }),
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
   },
-  bodyMedium: {
-    fontSize: 13,
+
+  // Body
+  bodyLarge: {
+    fontSize: 16,
     fontWeight: '400',
     letterSpacing: 0,
-    lineHeight: 18,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif' }),
+    lineHeight: 24,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
+  },
+  bodyMedium: {
+    fontSize: 14,
+    fontWeight: '400',
+    letterSpacing: 0,
+    lineHeight: 20,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
   },
   bodySemiBold: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     letterSpacing: 0,
-    lineHeight: 18,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    lineHeight: 20,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium', default: 'sans-serif' }),
   },
 
-  // Captions & Subtitles
+  // Captions
   caption: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
     letterSpacing: 0.1,
-    lineHeight: 15,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif' }),
+    lineHeight: 16,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }),
   },
   captionBold: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.2,
-    lineHeight: 15,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    lineHeight: 16,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium', default: 'sans-serif' }),
   },
 
-  // Badges & Micro-tags
+  // Badges
   badge: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium', default: 'sans-serif' }),
   },
 
-  // Button text
+  // Buttons
   button: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: -0.2,
-    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium' }),
+    letterSpacing: -0.1,
+    lineHeight: 20,
+    fontFamily: Platform.select({ ios: 'System', android: 'sans-serif-medium', default: 'sans-serif' }),
   },
 };

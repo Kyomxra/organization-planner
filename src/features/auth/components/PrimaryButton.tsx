@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, ViewStyle } from 'react-native';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { typography } from '../../../theme/typography';
 
 type PrimaryButtonProps = {
   title: string;
@@ -31,17 +32,17 @@ export function PrimaryButton({ title, onPress, disabled = false, loading = fals
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   button: {
     minHeight: 52,
-    borderRadius: 16,
+    borderRadius: 14,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
     shadowColor: colors.primary,
-    shadowOpacity: 0.28,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 4,
+    shadowOpacity: 0.16,
+    shadowRadius: 7,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   disabled: { opacity: 0.48 },
-  text: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', letterSpacing: -0.1 },
+  text: { ...typography.button, color: '#FFFFFF' },
 });

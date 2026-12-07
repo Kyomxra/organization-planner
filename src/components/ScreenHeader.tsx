@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { ThemeColors } from '../theme/ThemeContext';
+import { typography } from '../theme/typography';
 
 interface ScreenHeaderProps {
   title: string;
@@ -133,7 +134,7 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     cleanBackBtn: {
       width: 40,
       height: 40,
-      borderRadius: 10,
+      borderRadius: 12,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
@@ -142,14 +143,11 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       marginRight: 12,
     },
     cleanTitle: {
-      fontSize: 20,
-      fontWeight: '700',
+      ...typography.h2,
       color: colors.text,
-      letterSpacing: -0.4,
     },
     cleanSubtitle: {
-      fontSize: 12,
-      fontWeight: '500',
+      ...typography.caption,
       color: colors.muted,
       marginTop: 2,
     },
@@ -182,14 +180,11 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       marginRight: 12,
     },
     heroTitle: {
-      fontSize: 21,
-      fontWeight: '700',
+      ...typography.h2,
       color: '#FFFFFF',
-      letterSpacing: -0.4,
     },
     heroSubtitle: {
-      fontSize: 12,
-      fontWeight: '500',
+      ...typography.caption,
       color: 'rgba(255, 255, 255, 0.72)',
       marginBottom: 2,
     },

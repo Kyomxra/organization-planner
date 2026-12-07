@@ -9,14 +9,13 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { ScreenHeader } from '../../../components/ScreenHeader';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
 import { Rundown, RundownItem } from '../types';
 import { supabase } from '../../../lib/supabase';
 import { formatLocalDate } from '../../../lib/date';
-
-type RundownItemWithAssignee = RundownItem & { assigneeUserId?: string | null };
 
 type RundownItemRow = {
   id: string;
@@ -25,10 +24,7 @@ type RundownItemRow = {
   start_time: string | null;
   duration_minutes: number;
   description: string | null;
-  assignee_user_id: string | null;
 };
-
-type ProfileRow = { id: string; full_name: string | null };
 
 interface EditRundownScreenProps {
   organizationId: string;
@@ -82,9 +78,9 @@ const formatTimeMinutes = (value: number): string => {
 };
 
 const recalculateFollowingTimes = (
-  items: RundownItemWithAssignee[],
+  items: RundownItem[],
   afterIndex: number,
-): RundownItemWithAssignee[] => {
+): RundownItem[] => {
   const next = [...items];
   for (let index = Math.max(1, afterIndex + 1); index < next.length; index += 1) {
     const previousStartMinutes = parseTimeMinutes(next[index - 1].startTime);
@@ -102,7 +98,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [title, setTitle] = useState(rundown?.title ?? '');
-  const [items, setItems] = useState<RundownItemWithAssignee[]>([]);
+  const [items, setItems] = useState<RundownItem[]>([]);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isLoading, setIsLoading] = useState(Boolean(rundown));
@@ -166,7 +162,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
     const loadItems = async () => {
       const { data, error } = await supabase
         .from('rundown_items')
-        .select('id, sort_order, title, start_time, duration_minutes, description, assignee_user_id')
+        .select('id, sort_order, title, start_time, duration_minutes, description')
         .eq('organization_id', organizationId)
         .eq('rundown_id', rundown.id)
         .order('sort_order');
@@ -178,27 +174,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
       }
 
       const rows = (data ?? []) as unknown as RundownItemRow[];
-      const assigneeIds = [...new Set(rows.map((row: RundownItemRow) => row.assignee_user_id).filter((id): id is string => Boolean(id)))];
-      let profiles: ProfileRow[] = [];
-      if (assigneeIds.length) {
-        const profileResult = await supabase
-          .from('profiles')
-          .select('id, full_name')
-          .in('id', assigneeIds);
-        if (!active) return;
-        if (profileResult.error) {
-          showMessage('Could not load rundown assignees', profileResult.error.message);
-          setIsLoading(false);
-          return;
-        }
-        profiles = (profileResult.data ?? []) as unknown as ProfileRow[];
-      }
-
-      const names = new Map<string, string>(
-        profiles.map((profile: ProfileRow): [string, string] => [profile.id, profile.full_name ?? '']),
-      );
       setItems(rows.map((row: RundownItemRow) => {
-        const assigneeName = row.assignee_user_id ? names.get(row.assignee_user_id) ?? '' : '';
         return {
           id: row.id,
           stepNumber: row.sort_order,
@@ -206,9 +182,6 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
           startTime: row.start_time?.slice(0, 5).replace(':', '.') ?? '09.00',
           durationMinutes: row.duration_minutes,
           description: row.description ?? '',
-          assigneeUserId: row.assignee_user_id,
-          assigneeInitials: assigneeName.split(/\s+/).map((part) => part[0] ?? '').join('').slice(0, 2).toUpperCase(),
-          assigneeName: assigneeName || 'Unassigned',
         };
       }));
       setIsLoading(false);
@@ -222,7 +195,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
     return () => { active = false; };
   }, [organizationId, rundown?.id]);
 
-  const updateItem = (id: string, updates: Partial<RundownItemWithAssignee>) => {
+  const updateItem = (id: string, updates: Partial<RundownItem>) => {
     setItems((current) => current.map((item) => item.id === id ? { ...item, ...updates } : item));
   };
 
@@ -301,9 +274,6 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
         startTime,
         durationMinutes: 15,
         description: '',
-        assigneeInitials: '',
-        assigneeName: 'Unassigned',
-        assigneeUserId: null,
       }];
     });
   };
@@ -456,7 +426,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
         start_time: `${item.startTime.trim().replace('.', ':')}:00`,
         duration_minutes: item.durationMinutes,
         description: item.description.trim(),
-        assignee_user_id: item.assigneeUserId ?? null,
+        assignee_user_id: null,
       }));
       if (itemRows.length) {
         const { error } = await supabase.from('rundown_items').upsert(itemRows, { onConflict: 'id' });
@@ -489,15 +459,11 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10} accessibilityLabel="Go back">
-          <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M15 18L9 12L15 6" fill="none" stroke={colors.text} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /></Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Edit Rundown</Text>
-          <Text style={styles.headerSub}>Keep times and responsibilities up to date</Text>
-        </View>
-      </View>
+      <ScreenHeader
+        title={rundown ? 'Edit rundown' : 'New rundown'}
+        subtitle="Set the event details and agenda timing"
+        onBack={onBack}
+      />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.eventContextCard}>
@@ -579,19 +545,26 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
                 <View style={styles.stepCircle}><Text style={styles.stepNumber}>{item.stepNumber}</Text></View>
                 <View style={styles.itemBody}>
                   <TextInput style={styles.itemTitle} value={item.title} onChangeText={(value) => updateItem(item.id, { title: value })} placeholder="Agenda item title" />
-                  <View style={styles.timeBadgesRow}>
-                    <View style={styles.timeBadgePurple}><TextInput style={styles.timeBadgePurpleText} value={item.startTime} onChangeText={(value) => updateStartTime(item.id, value)} placeholder="HH.MM" keyboardType="numbers-and-punctuation" /></View>
-                    <View style={styles.timeBadgeGrey}><TextInput style={styles.timeBadgeGreyText} value={String(item.durationMinutes)} onChangeText={(value) => updateDuration(item.id, value)} placeholder="min" keyboardType="numeric" /></View>
+                  <View style={styles.timeFieldsRow}>
+                    <View style={styles.startTimeField}>
+                      <Text style={styles.fieldLabel}>Start time</Text>
+                      <View style={styles.timeInputShell}>
+                        <TextInput style={styles.timeInput} value={item.startTime} onChangeText={(value) => updateStartTime(item.id, value)} placeholder="09.00" keyboardType="numbers-and-punctuation" />
+                      </View>
+                    </View>
+                    <View style={styles.durationField}>
+                      <Text style={styles.fieldLabel}>Duration</Text>
+                      <View style={styles.timeInputShell}>
+                        <TextInput style={styles.durationInput} value={String(item.durationMinutes)} onChangeText={(value) => updateDuration(item.id, value)} placeholder="15" keyboardType="numeric" />
+                        <Text style={styles.minutesSuffix}>min</Text>
+                      </View>
+                    </View>
                   </View>
-                  <TextInput style={styles.itemDescription} value={item.description} onChangeText={(value) => updateItem(item.id, { description: value })} placeholder="Agenda notes" multiline />
-                  <View style={styles.assigneeRow}>
-                    {item.assigneeInitials ? <View style={styles.assigneeAvatar}><Text style={styles.assigneeInitials}>{item.assigneeInitials}</Text></View> : null}
-                    <Text style={styles.assigneeName}>{item.assigneeName}</Text>
-                  </View>
+                  <TextInput style={styles.notesField} value={item.description} onChangeText={(value) => updateItem(item.id, { description: value })} placeholder="Notes (optional)" multiline />
                 </View>
                 <View style={styles.actionCol}>
-                  <TouchableOpacity style={styles.iconCircleBtn} onPress={() => handleDeleteItem(item.id)} accessibilityLabel={`Delete ${item.title}`}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6h14ZM10 11v5M14 11v5" fill="none" stroke={colors.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+                  <TouchableOpacity style={styles.iconCircleBtn} onPress={() => handleDeleteItem(item.id)} accessibilityLabel={`Delete ${item.title || 'rundown item'}`}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6h14ZM10 11v5M14 11v5" fill="none" stroke={colors.danger} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -668,11 +641,6 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1.2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  headerTitleWrap: { flex: 1 },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
-  headerSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24, gap: 16 },
   eventContextCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.border },
@@ -687,29 +655,29 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.background, marginVertical: 12 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
-  itemCountBadge: { backgroundColor: colors.warning100, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  itemCountBadge: { backgroundColor: colors.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   itemCountBadgeText: { fontSize: 10, fontWeight: '800', color: colors.primary, letterSpacing: 0.5 },
   itemsList: { gap: 12 },
   itemCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border },
   itemCardDragging: { zIndex: 5, elevation: 5 },
   itemTopRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  dragHandle: { width: 32, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
-  stepCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  dragHandle: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 3 },
+  stepCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   stepNumber: { fontSize: 12, fontWeight: '800', color: colors.primary },
   itemBody: { flex: 1 },
-  itemTitle: { fontSize: 13, fontWeight: '800', color: colors.text, marginBottom: 6, paddingVertical: 2 },
-  timeBadgesRow: { flexDirection: 'row', gap: 6, marginBottom: 8, width: '100%',},
-  timeBadgePurple: { flex: 1, minWidth: 0, backgroundColor: colors.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  timeBadgePurpleText: { width: '100%', fontSize: 11, fontWeight: '800', color: colors.primary, paddingVertical: 0 },
-  timeBadgeGrey: { width: 64, flexShrink: 0, backgroundColor: colors.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  timeBadgeGreyText: { width: '100%', fontSize: 11, fontWeight: '700', color: colors.text, paddingVertical: 0 },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 10, paddingVertical: 2 },
+  timeFieldsRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  startTimeField: { flex: 1 },
+  durationField: { width: 104 },
+  fieldLabel: { fontSize: 11, fontWeight: '600', color: colors.muted, marginBottom: 5 },
+  timeInputShell: { height: 40, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10 },
+  timeInput: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text, paddingVertical: 0 },
+  durationInput: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text, paddingVertical: 0 },
+  minutesSuffix: { fontSize: 12, color: colors.muted },
   itemDescription: { fontSize: 12, color: colors.muted, lineHeight: 17, marginBottom: 8, paddingVertical: 2 },
-  assigneeRow: { flexDirection: 'row', alignItems: 'center' },
-  assigneeAvatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
-  assigneeInitials: { fontSize: 8, fontWeight: '800', color: colors.primary },
-  assigneeName: { fontSize: 11, color: colors.text },
+  notesField: { minHeight: 56, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: colors.text, textAlignVertical: 'top' },
   actionCol: { gap: 8, marginLeft: 8 },
-  iconCircleBtn: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  iconCircleBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSoft },
   addItemBtn: { backgroundColor: colors.primarySoft, borderRadius: 14, paddingVertical: 13, alignItems: 'center', marginBottom: 2 },
   addItemBtnText: { fontSize: 13, fontWeight: '800', color: colors.primary },
   bottomBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background },

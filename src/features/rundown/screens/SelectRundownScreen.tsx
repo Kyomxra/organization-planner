@@ -4,11 +4,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { AppSearchBar } from '../../../components/AppSearchBar';
+import { ScreenHeader } from '../../../components/ScreenHeader';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { Rundown } from '../types';
@@ -122,49 +123,17 @@ export function SelectRundownScreen({
 
   return (
     <View style={styles.root}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path
-              d="M15 18L9 12L15 6"
-              fill="none"
-              stroke={colors.text}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Select Rundown</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            Attach one to {eventTitle}
-          </Text>
-        </View>
-      </View>
-
-      {/* Search */}
-      <View style={styles.searchRow}>
-        <View style={styles.searchBar}>
-          <Svg width={16} height={16} viewBox="0 0 24 24" style={styles.searchIcon}>
-            <Path
-              d="M21 21L16.5 16.5M19 11A8 8 0 1 1 3 11a8 8 0 0 1 16 0Z"
-              stroke={colors.muted}
-              strokeWidth={2}
-              strokeLinecap="round"
-              fill="none"
-            />
-          </Svg>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search saved rundowns"
-            placeholderTextColor={colors.placeholder}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-      </View>
+      <ScreenHeader
+        title="Choose a rundown"
+        subtitle={`For ${eventTitle}`}
+        onBack={onBack}
+      />
+      <AppSearchBar
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder="Search saved rundowns"
+        style={styles.searchBar}
+      />
 
       <ScrollView
         style={styles.scroll}
@@ -274,75 +243,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-    backgroundColor: colors.background,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerCenter: { flex: 1 },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.4,
-  },
-  headerSub: {
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 1,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 10,
-    gap: 10,
-  },
   searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  searchIcon: { marginRight: 8 },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.text,
-    paddingVertical: 0,
-    outlineWidth: 0,
-  },
-  filterSmallBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createRow: {
-    paddingHorizontal: 20,
+    marginHorizontal: 20,
     marginBottom: 10,
   },
   createNewBtn: {

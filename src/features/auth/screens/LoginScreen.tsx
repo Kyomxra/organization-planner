@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
+import { typography } from '../../../theme/typography';
 import { BrandHeader } from '../components/Brand';
 import { AuthTextField } from '../components/AuthTextField';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -100,11 +101,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 32 },
   container: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  title: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.7 },
-  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 6, marginBottom: 24, maxWidth: 320 },
+  title: { ...typography.h1, color: colors.text, fontWeight: '800' },
+  subtitle: { ...typography.bodyMedium, color: colors.muted, marginTop: 6, marginBottom: 24, maxWidth: 320 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 24,
+    borderRadius: 20,
     padding: 22,
     borderWidth: 1,
     borderColor: colors.borderSubtle,

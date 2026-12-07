@@ -4,11 +4,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { AppSearchBar } from '../../../components/AppSearchBar';
+import { ScreenHeader } from '../../../components/ScreenHeader';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { Rundown } from '../types';
@@ -140,7 +141,7 @@ export function RundownListScreen({
       const eventDates = new Map<string, string | null>(
         eventRows.map((event: EventDateRow): [string, string | null] => [event.id, event.start_at]),
       );
-      setRundowns(rundownRows.map((row: RundownRow, index: number) => {
+      setRundowns(rundownRows.map((row: RundownRow) => {
         const eventDate = row.event_id ? eventDates.get(row.event_id) : null;
         return {
           id: row.id,
@@ -159,7 +160,7 @@ export function RundownListScreen({
           })(),
           updatedLabel: new Date(row.updated_at).toLocaleDateString(),
           itemCount: itemCounts.get(row.id) ?? 0,
-          accentColor: [colors.primary, colors.primaryDark][index % 2],
+          accentColor: colors.primary,
         };
       }));
       setIsLoading(false);
@@ -186,59 +187,17 @@ export function RundownListScreen({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10}>
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path
-              d="M15 18L9 12L15 6"
-              fill="none"
-              stroke={colors.text}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Rundown Maker</Text>
-          <Text style={styles.headerSub}>
-            {isEmpty
-              ? organizationName
-              : `${organizationName} · ${rundowns.length} saved rundowns`}
-          </Text>
-        </View>
-
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <View style={styles.searchRow}>
-        <View style={styles.searchBar}>
-          <Svg
-            width={16}
-            height={16}
-            viewBox="0 0 24 24"
-            style={styles.searchIcon}
-          >
-            <Path
-              d="M21 21L16.5 16.5M19 11A8 8 0 1 1 3 11a8 8 0 0 1 16 0Z"
-              stroke={colors.muted}
-              strokeWidth={2}
-              strokeLinecap="round"
-              fill="none"
-            />
-          </Svg>
-
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search rundowns"
-            placeholderTextColor={colors.placeholder}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-
-      </View>
+      <ScreenHeader
+        title="Rundowns"
+        subtitle={isEmpty ? organizationName : `${organizationName} · ${rundowns.length} saved`}
+        onBack={onBack}
+      />
+      <AppSearchBar
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder="Search rundowns"
+        style={styles.searchBar}
+      />
 
       {isLoading ? (
         <View style={styles.emptyContainer}>
@@ -290,7 +249,7 @@ export function RundownListScreen({
           <Text style={styles.emptyTitle}>{canCreate ? 'Plan the day, together' : 'No rundowns yet'}</Text>
           <Text style={styles.emptySubtitle}>
             {canCreate
-              ? <>Create a clear, timed agenda so every{'\n'}committee member knows what happens next.</>
+              ? 'Create a clear, timed agenda so everyone knows what happens next.'
               : 'Organization rundowns will appear here when they are created.'}
           </Text>
 
@@ -337,6 +296,8 @@ export function RundownListScreen({
               style={styles.rundownCard}
               onPress={() => onOpenRundown(rundown)}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${rundown.title}, ${rundown.itemCount} items`}
             >
               <RundownIcon accentColor={rundown.accentColor} />
 
@@ -381,10 +342,6 @@ export function RundownListScreen({
                 </Text>
               </View>
 
-              <TouchableOpacity style={styles.dotMenu} hitSlop={10}>
-                <Text style={styles.dotMenuText}>⋮</Text>
-              </TouchableOpacity>
-
               <Svg width={14} height={14} viewBox="0 0 20 20">
                 <Path
                   d="M7 4L13 10L7 16"
@@ -407,70 +364,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-    backgroundColor: colors.background,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerCenter: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.4,
-  },
-  headerSub: {
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 1,
-  },
-  headerSpacer: {
-    width: 34,
-    height: 34,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    gap: 10,
-  },
   searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.text,
-    paddingVertical: 0,
-    outlineWidth: 0,
+    marginHorizontal: 20,
+    marginBottom: 14,
   },
   emptyContainer: {
     flex: 1,
@@ -528,9 +424,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
     shadowColor: colors.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOpacity: 0.16,
+    shadowRadius: 7,
+    elevation: 2,
   },
   createFirstBtnText: {
     color: colors.surface,
@@ -553,13 +449,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   createNewBtn: {
     backgroundColor: colors.primary,
     height: 48,
-    borderRadius: 16,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOpacity: 0.16,
+    shadowRadius: 7,
+    elevation: 2,
     marginBottom: 4,
   },
   createNewBtnText: {
@@ -587,7 +483,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,
@@ -605,8 +501,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.text,
     marginBottom: 4,
   },
@@ -616,25 +512,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 3,
   },
   cardDate: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.muted,
   },
   cardUpdated: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.muted,
   },
   cardItemCount: {
     fontSize: 11,
     fontWeight: '800',
     color: colors.primary,
-  },
-  dotMenu: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-  },
-  dotMenuText: {
-    fontSize: 18,
-    color: colors.muted,
-    lineHeight: 20,
   },
 });

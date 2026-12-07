@@ -70,17 +70,17 @@ export function AuthTextField({
             accessibilityLabel={visible ? 'Hide password' : 'Show password'}
             hitSlop={10}
           >
-            <Svg width={16} height={16} viewBox="0 0 20 20">
+            <Svg width={18} height={18} viewBox="0 0 20 20">
               {visible ? (
                 <>
-                  <Path d="M2 10s2.8-5 8-5 8 5 8 5-2.8 5-8 5-8-5-8-5Z" fill="none" stroke={colors.muted} strokeWidth={1.5} />
-                  <Circle cx={10} cy={10} r={2.2} fill="none" stroke={colors.muted} strokeWidth={1.5} />
+                  <Path d="M2 10s2.8-5 8-5 8 5 8 5-2.8 5-8 5-8-5-8-5Z" fill="none" stroke={colors.muted} strokeWidth={1.7} />
+                  <Circle cx={10} cy={10} r={2.2} fill="none" stroke={colors.muted} strokeWidth={1.7} />
                 </>
               ) : (
                 <>
-                  <Path d="M2 10s2.8-5 8-5 8 5 8 5-2.8 5-8 5-8-5-8-5Z" fill="none" stroke={colors.muted} strokeWidth={1.5} />
-                  <Circle cx={10} cy={10} r={2.2} fill="none" stroke={colors.muted} strokeWidth={1.5} />
-                  <Path d="m3 17 14-14" fill="none" stroke={colors.muted} strokeWidth={1.5} />
+                  <Path d="M2 10s2.8-5 8-5 8 5 8 5-2.8 5-8 5-8-5-8-5Z" fill="none" stroke={colors.muted} strokeWidth={1.7} />
+                  <Circle cx={10} cy={10} r={2.2} fill="none" stroke={colors.muted} strokeWidth={1.7} />
+                  <Path d="m3 17 14-14" fill="none" stroke={colors.muted} strokeWidth={1.7} />
                 </>
               )}
             </Svg>
@@ -96,19 +96,19 @@ function FieldIcon({ name }: { name: AuthFieldIcon }) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
-    <Svg width={16} height={16} viewBox="0 0 20 20" style={styles.leadingIcon}>
+    <Svg width={18} height={18} viewBox="0 0 20 20" style={styles.leadingIcon}>
       {name === 'email' ? (
-        <Path d="M2.5 4.5h15v11h-15zM3 5l7 5.5L17 5" fill="none" stroke={colors.muted} strokeWidth={1.5} strokeLinejoin="round" />
+        <Path d="M2.5 4.5h15v11h-15zM3 5l7 5.5L17 5" fill="none" stroke={colors.muted} strokeWidth={1.7} strokeLinejoin="round" />
       ) : name === 'lock' ? (
         <>
-          <Path d="M5 9V6.5a5 5 0 0 1 10 0V9" fill="none" stroke={colors.muted} strokeWidth={1.5} />
-          <Path d="M3.5 9h13v9h-13z" fill="none" stroke={colors.muted} strokeWidth={1.5} strokeLinejoin="round" />
+          <Path d="M5 9V6.5a5 5 0 0 1 10 0V9" fill="none" stroke={colors.muted} strokeWidth={1.7} />
+          <Path d="M3.5 9h13v9h-13z" fill="none" stroke={colors.muted} strokeWidth={1.7} strokeLinejoin="round" />
           <Circle cx={10} cy={13} r={1} fill={colors.muted} />
         </>
       ) : (
         <>
-          <Circle cx={10} cy={6.5} r={3.5} fill="none" stroke={colors.muted} strokeWidth={1.5} />
-          <Path d="M3 18a7 7 0 0 1 14 0" fill="none" stroke={colors.muted} strokeWidth={1.5} strokeLinecap="round" />
+          <Circle cx={10} cy={6.5} r={3.5} fill="none" stroke={colors.muted} strokeWidth={1.7} />
+          <Path d="M3 18a7 7 0 0 1 14 0" fill="none" stroke={colors.muted} strokeWidth={1.7} strokeLinecap="round" />
         </>
       )}
     </Svg>
@@ -117,9 +117,9 @@ function FieldIcon({ name }: { name: AuthFieldIcon }) {
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   wrapper: { marginBottom: 16 },
-  label: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginBottom: 7 },
+  label: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 7 },
   inputShell: {
-    minHeight: 50,
+    minHeight: 52,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
@@ -133,7 +133,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   input: {
     flex: 1,
     color: colors.text,
-    fontSize: 14,
+    fontSize: 15,
     paddingVertical: 12,
     paddingHorizontal: 0,
     borderWidth: 0,
