@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
@@ -26,6 +25,8 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [updatingIds, setUpdatingIds] = useState<Set<string>>(() => new Set());
+  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -55,7 +56,7 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
     return () => { active = false; };
   }, [organizationId]);
 
-    // Live updates: new notifications appear without reopening the screen,
+  // Live updates: new notifications appear without reopening the screen,
   // and read status stays in sync across devices.
   useNotificationChanges(organizationId, {
     onInsert: (row) => setNotifications((current) => (
@@ -78,58 +79,150 @@ export function NotificationScreen({ organizationId, onBack }: NotificationScree
   });
 
   const markAsRead = async (item: NotificationItem) => {
-    if (item.read_at) return;
+    if (item.read_at || updatingIds.has(item.id) || isMarkingAllRead) return;
+    setUpdatingIds((current) => new Set(current).add(item.id));
     const readAt = new Date().toISOString();
-    const { data, error } = await supabase
-      .from('notifications')
-      .update({ read_at: readAt })
-      .eq('id', item.id)
-      .eq('organization_id', organizationId)
-      .select('id')
-      .maybeSingle();
-    if (error || !data) {
-      showToast('error', 'Could not mark notification as read', error?.message ?? 'The notification could not be updated.');
-      return;
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .update({ read_at: readAt })
+        .eq('id', item.id)
+        .eq('organization_id', organizationId)
+        .select('id')
+        .maybeSingle();
+      if (error || !data) {
+        showToast('error', 'Could not mark notification as read', error?.message ?? 'The notification could not be updated.');
+        return;
+      }
+      setNotifications((current) => current.map((notification) =>
+        notification.id === item.id ? { ...notification, read_at: readAt } : notification
+      ));
+      showToast('success', 'Notification updated', 'The notification was marked as read.');
+    } catch (error) {
+      showToast(
+        'error',
+        'Could not mark notification as read',
+        error instanceof Error ? error.message : 'The notification could not be updated.',
+      );
+    } finally {
+      setUpdatingIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
     }
-    setNotifications((current) => current.map((notification) =>
-      notification.id === item.id ? { ...notification, read_at: readAt } : notification
-    ));
-    showToast('success', 'Notification updated', 'The notification was marked as read.');
+  };
+
+  const markAllAsRead = async () => {
+    if (!notifications.some((item) => !item.read_at) || isMarkingAllRead || updatingIds.size > 0) return;
+    setIsMarkingAllRead(true);
+    const readAt = new Date().toISOString();
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .update({ read_at: readAt })
+        .eq('organization_id', organizationId)
+        .is('read_at', null)
+        .select('id');
+
+      if (error) {
+        showToast('error', 'Could not mark notifications as read', error.message);
+        return;
+      }
+      if (!data?.length) {
+        showToast('error', 'Could not mark notifications as read', 'No unread notifications were updated. Refresh and try again.');
+        return;
+      }
+
+      const markedIds = new Set(data.map((item) => item.id));
+      setNotifications((current) => current.map((item) => (
+        markedIds.has(item.id) ? { ...item, read_at: readAt } : item
+      )));
+      showToast('success', 'Notifications updated', 'All notifications were marked as read.');
+    } catch (error) {
+      showToast(
+        'error',
+        'Could not mark notifications as read',
+        error instanceof Error ? error.message : 'The notifications could not be updated.',
+      );
+    } finally {
+      setIsMarkingAllRead(false);
+    }
   };
 
   const hasNotifications = notifications.length > 0;
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
 
   return (
     <View style={styles.root}>
-      <ScreenHeader title="Notifications" onBack={onBack} />
+      <ScreenHeader
+        title="Notifications"
+        onBack={onBack}
+      />
 
       {isLoading ? (
         <View style={styles.centerContainer}>
           <Text style={styles.emptySubtitle}>Loading notifications…</Text>
         </View>
       ) : hasNotifications ? (
-        <ScrollView contentContainerStyle={styles.notificationList}>
-          {notifications.map((item) => (
+        <View style={styles.notificationContent}>
+          <View style={styles.markAllRow}>
+            <View style={styles.markAllSummary}>
+              <Text style={styles.markAllTitle}>
+                {unreadCount > 0 ? 'Unread notifications' : 'No unread notifications'}
+              </Text>
+              <Text style={styles.markAllSubtitle}>
+                {unreadCount > 0 ? `${unreadCount} need your attention` : 'All caught up'}
+              </Text>
+            </View>
             <TouchableOpacity
-              key={item.id}
-              style={[styles.notificationCard, !item.read_at && styles.unreadCard]}
-              onPress={() => { void markAsRead(item); }}
-              activeOpacity={0.8}
+              style={[styles.markAllButton, unreadCount === 0 && styles.disabledAction]}
+              onPress={() => { void markAllAsRead(); }}
+              disabled={unreadCount === 0 || isMarkingAllRead || updatingIds.size > 0}
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications as read"
             >
-              <View style={styles.notificationHeader}>
-                <Text style={styles.notificationTitle}>{item.title}</Text>
-                {!item.read_at && <View style={styles.unreadDot} />}
-              </View>
-              <Text style={styles.notificationBody}>{item.body}</Text>
-              <Text style={styles.notificationDate}>
-                {new Date(item.created_at).toLocaleString(undefined, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
+              <Text style={[styles.markAllButtonText, unreadCount === 0 && styles.disabledActionText]}>
+                {isMarkingAllRead ? 'Marking…' : unreadCount > 0 ? 'Mark all as read' : 'All read'}
               </Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
+          </View>
+          <ScrollView contentContainerStyle={styles.notificationList}>
+            {notifications.map((item) => (
+              <View
+                key={item.id}
+                style={[styles.notificationCard, !item.read_at && styles.unreadCard]}
+              >
+                <View style={styles.notificationHeader}>
+                  <Text style={styles.notificationTitle}>{item.title}</Text>
+                  {!item.read_at && <View style={styles.unreadDot} />}
+                </View>
+                <Text style={styles.notificationBody}>{item.body}</Text>
+                <Text style={styles.notificationDate}>
+                  {new Date(item.created_at).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </Text>
+                {!item.read_at ? (
+                  <TouchableOpacity
+                    style={styles.markReadButton}
+                    onPress={() => { void markAsRead(item); }}
+                    disabled={updatingIds.has(item.id) || isMarkingAllRead}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mark "${item.title}" as read`}
+                  >
+                    <Text style={styles.markReadButtonText}>
+                      {updatingIds.has(item.id) ? 'Marking…' : 'Mark as read'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.readStatus}>Read</Text>
+                )}
+              </View>
+            ))}
+          </ScrollView>
+        </View>
       ) : (
         <View style={styles.centerContainer}>
           <Text style={styles.emptyTitle}>No notifications yet</Text>
@@ -157,6 +250,30 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 32,
     gap: 12,
+  },
+  notificationContent: {
+    flex: 1,
+  },
+  markAllRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  markAllSummary: {
+    flex: 1,
+  },
+  markAllTitle: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  markAllSubtitle: {
+    color: colors.muted,
+    fontSize: 12,
+    marginTop: 2,
   },
   notificationCard: {
     backgroundColor: colors.surface,
@@ -190,6 +307,46 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.muted,
     fontSize: 11,
     marginTop: 10,
+  },
+  markAllButton: {
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  markAllButtonText: {
+    color: colors.surface,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  disabledAction: {
+    backgroundColor: colors.surfaceSubtle,
+  },
+  disabledActionText: {
+    color: colors.muted,
+  },
+  markReadButton: {
+    alignSelf: 'stretch',
+    minHeight: 42,
+    justifyContent: 'center',
+    marginTop: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+  },
+  markReadButtonText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  readStatus: {
+    alignSelf: 'flex-start',
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 12,
   },
   unreadDot: {
     width: 8,
