@@ -17,6 +17,7 @@ interface ProfileScreenProps {
   userName: string;
   userEmail: string;
   onBack: () => void;
+  showBackButton: boolean;
   onSaveName: (name: string) => Promise<boolean>;
   onSignOut: () => void;
 }
@@ -25,6 +26,7 @@ export function ProfileScreen({
   userName,
   userEmail,
   onBack,
+  showBackButton,
   onSaveName,
   onSignOut,
 }: ProfileScreenProps) {
@@ -63,20 +65,22 @@ export function ProfileScreen({
       {/* Deep Brand Hero Header */}
       <View style={styles.heroHeader}>
         {/* Top Navigation Row */}
-        <View style={styles.topNav}>
-          <TouchableOpacity onPress={onBack} style={styles.heroBackBtn} hitSlop={10} accessibilityLabel="Go back">
-            <Svg width={20} height={20} viewBox="0 0 24 24">
-              <Path
-                d="M15 18L9 12L15 6"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </TouchableOpacity>
-          <Text style={styles.heroTitle}>Profile</Text>
+        <View style={[styles.topNav, !showBackButton && styles.topNavCentered]}>
+          {showBackButton && (
+            <TouchableOpacity onPress={onBack} style={styles.heroBackBtn} hitSlop={10} accessibilityLabel="Go back">
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path
+                  d="M15 18L9 12L15 6"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </TouchableOpacity>
+          )}
+          <Text style={[styles.heroTitle, !showBackButton && styles.heroTitleCentered]}>Profile</Text>
         </View>
 
         {/* Centered Avatar + Name */}
@@ -230,6 +234,9 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       justifyContent: 'flex-start',
       marginBottom: 22,
     },
+    topNavCentered: {
+      justifyContent: 'center',
+    },
     heroBackBtn: {
       width: 40,
       height: 40,
@@ -244,6 +251,9 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       color: '#FFFFFF',
       letterSpacing: -0.3,
       marginLeft: 12,
+    },
+    heroTitleCentered: {
+      marginLeft: 0,
     },
     heroProfile: {
       alignItems: 'center',

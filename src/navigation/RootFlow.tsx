@@ -976,6 +976,7 @@ export function RootFlow() {
             userName={auth.userName || 'User'}
             userEmail={auth.userEmail || auth.loginEmail}
             onBack={() => setActiveView(profileReturnView)}
+            showBackButton={profileReturnView === 'org-list'}
             onSaveName={async (name) => {
               const { data: { user }, error: userError } = await supabase.auth.getUser();
 
