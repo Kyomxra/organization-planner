@@ -10,10 +10,10 @@ import {
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
-import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
+import { showMessage, showToast } from '../../auth/utils/feedback';
 import { supabase } from '../../../lib/supabase';
 import { formatLocalDate } from '../../../lib/date';
-import { CalendarEvent, EventDraft, NewCalendarEvent } from '../types';
+import { CalendarEvent, EventDraft, EventTimeRange, NewCalendarEvent } from '../types';
 import { EventDetailsModal } from '../components/EventDetailsModal';
 import { NewEventModal } from '../components/NewEventModal';
 import { OrganizationBottomTabBar } from '../../../navigation/OrganizationBottomTabBar';
@@ -47,6 +47,7 @@ type EventRow = {
   notes: string;
 };
 
+type EventTimeRow = { id: string; start_at: string; end_at: string };
 type DivisionNameRow = { id: string; name: string };
 type RundownLinkRow = { id: string; title: string; event_id: string | null };
 
@@ -229,6 +230,29 @@ export function CalendarScreen({
 
   const dayEvents = events.filter((event) => coveredLocalDates(event.startAt, event.endAt).includes(selectedDate));
 
+  const loadEventTimes = async (startDate: string, endDate: string) => {
+    const rangeStart = new Date(`${startDate}T00:00:00`);
+    const rangeEnd = new Date(`${endDate}T00:00:00`);
+    rangeEnd.setDate(rangeEnd.getDate() + 1);
+    const { data, error } = await supabase
+      .from('events')
+      .select('id, start_at, end_at')
+      .eq('organization_id', organizationId)
+      .lt('start_at', rangeEnd.toISOString())
+      .gt('end_at', rangeStart.toISOString());
+
+    if (error) return { events: [] as EventTimeRange[], error: error.message };
+    const rows = (data ?? []) as EventTimeRow[];
+    return {
+      events: rows.map((row) => ({
+        id: row.id,
+        startAt: row.start_at,
+        endAt: row.end_at,
+      })),
+      error: null,
+    };
+  };
+
   const handleSaveEvent = async (
     event: NewCalendarEvent,
     rundown: { id: string | null; previousId: string | null },
@@ -247,6 +271,36 @@ export function CalendarScreen({
     if (role === 'Coordinator' && !divisionId) {
       showMessage('No division assigned', 'Ask an executive to assign you to a division before managing events.');
       return false;
+    }
+
+    const scheduleChanged = !editingEvent
+      || new Date(editingEvent.startAt).getTime() !== new Date(event.startAt).getTime()
+      || new Date(editingEvent.endAt).getTime() !== new Date(event.endAt).getTime();
+    if (scheduleChanged) {
+      const overlapQuery = supabase
+        .from('events')
+        .select('id, title')
+        .eq('organization_id', organizationId)
+        .lt('start_at', event.endAt)
+        .gt('end_at', event.startAt);
+      const scopedOverlapQuery = editingEvent
+        ? overlapQuery.neq('id', editingEvent.id)
+        : overlapQuery;
+      const { data: overlappingEvent, error: overlapError } = await scopedOverlapQuery
+        .limit(1)
+        .maybeSingle();
+
+      if (overlapError) {
+        showToast('error', 'Could not check event time', overlapError.message);
+        return false;
+      }
+      if (overlappingEvent) {
+        showMessage(
+          'Time conflict',
+          `This event overlaps with "${overlappingEvent.title}". Choose a different time.`,
+        );
+        return false;
+      }
     }
 
     const eventData = {
@@ -273,6 +327,10 @@ export function CalendarScreen({
           .maybeSingle();
 
     if (result.error || !result.data) {
+      if (result.error?.code === '23P01') {
+        showMessage('Time conflict', 'Another event already overlaps with this time. Choose a different time.');
+        return false;
+      }
       showToast('error', 'Could not save event', result.error?.message ?? 'You may not have permission to change this event.');
       return false;
     }
@@ -325,15 +383,6 @@ export function CalendarScreen({
     );
     setIsNewEventModalVisible(true);
   }, [editingDraftEvent, eventDraft]);
-
-  const confirmDeleteEvent = () => {
-    confirmAction(
-      'Delete event?',
-      `Are you sure you want to delete "${selectedEvent?.title ?? 'this event'}"? This cannot be undone.`,
-      () => { void deleteSelectedEvent(); },
-      'Delete',
-    );
-  };
 
   return (
     <View style={styles.root}>
@@ -553,7 +602,7 @@ export function CalendarScreen({
           setSelectedEvent(null);
           setIsNewEventModalVisible(true);
         }}
-        onDelete={confirmDeleteEvent}
+        onDelete={() => { void deleteSelectedEvent(); }}
         onOpenRundown={selectedEvent?.linkedRundown && onOpenRundown ? () => {
           if (!selectedEvent) return;
           onOpenRundown(selectedEvent);
@@ -571,6 +620,7 @@ export function CalendarScreen({
         onChooseRundown={onChooseRundown
           ? (draft) => onChooseRundown(draft, editingEvent)
           : undefined}
+        onLoadEventTimes={loadEventTimes}
         onClose={() => {
           setIsNewEventModalVisible(false);
           setEditingEvent(null);

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMemo } from 'react';
 import {
+  ActivityIndicator,
   Dimensions,
   Keyboard,
   type KeyboardEvent,
@@ -19,10 +20,18 @@ import Svg, { Path } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
-import { CalendarEvent, EventDraft, NewCalendarEvent } from '../types';
+import { CalendarEvent, EventDraft, EventTimeRange, NewCalendarEvent } from '../types';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
 
 type DatePickerTarget = 'start' | 'end';
+type TimePickerTarget = 'start' | 'end';
+
+const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
+  const minutes = index * 15;
+  const hour = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const minute = String(minutes % 60).padStart(2, '0');
+  return `${hour}:${minute}`;
+});
 
 const getCalendarDays = (year: number, month: number): Array<number | null> => {
   const mondayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
@@ -47,6 +56,10 @@ interface NewEventModalProps {
   draft?: EventDraft | null;
   canAttachRundown?: boolean;
   onChooseRundown?: (draft: EventDraft) => void;
+  onLoadEventTimes: (
+    startDate: string,
+    endDate: string,
+  ) => Promise<{ events: EventTimeRange[]; error: string | null }>;
   onClose: () => void;
   onSave: (
     newEvent: NewCalendarEvent,
@@ -62,6 +75,7 @@ export function NewEventModal({
   draft = null,
   canAttachRundown = false,
   onChooseRundown,
+  onLoadEventTimes,
   onClose,
   onSave,
 }: NewEventModalProps) {
@@ -83,7 +97,16 @@ export function NewEventModal({
   const [rundownId, setRundownId] = useState<string | null>(null);
   const [rundownTitle, setRundownTitle] = useState<string | null>(null);
   const [datePickerTarget, setDatePickerTarget] = useState<DatePickerTarget | null>(null);
+  const [timePickerTarget, setTimePickerTarget] = useState<TimePickerTarget | null>(null);
+  const [eventTimeRanges, setEventTimeRanges] = useState<EventTimeRange[]>([]);
+  const [availabilityStatus, setAvailabilityStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [availabilityError, setAvailabilityError] = useState('');
+  const availabilityRequest = useRef(0);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  const activeTime = timePickerTarget === 'start' ? startTime : endTime;
+  const timePickerOptions = timePickerTarget && !TIME_OPTIONS.includes(activeTime)
+    ? [...TIME_OPTIONS, activeTime].sort()
+    : TIME_OPTIONS;
   const todayDate = formatLocalDate(new Date());
   const calendarDays = getCalendarDays(calendarMonth.getFullYear(), calendarMonth.getMonth());
   const calendarMonthLabel = new Intl.DateTimeFormat('en-US', {
@@ -117,12 +140,16 @@ export function NewEventModal({
 
   useEffect(() => {
     if (!visible) {
+      availabilityRequest.current += 1;
       setDatePickerTarget(null);
+      setTimePickerTarget(null);
+      setAvailabilityStatus('idle');
       setKeyboardInset(0);
       focusedField.current = null;
       return;
     }
     setDatePickerTarget(null);
+    setTimePickerTarget(null);
     if (draft && (!initialEvent || draft.eventId === initialEvent.id)) {
       setTitle(draft.title);
       setDescription(draft.description);
@@ -187,12 +214,75 @@ export function NewEventModal({
 
   const openDatePicker = (target: DatePickerTarget) => {
     Keyboard.dismiss();
+    setTimePickerTarget(null);
     const selectedDate = target === 'start' ? startDate : endDate;
     const dateToShow = isValidLocalDate(selectedDate) && selectedDate >= todayDate
       ? new Date(`${selectedDate}T12:00:00`)
       : new Date();
     setCalendarMonth(new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1));
     setDatePickerTarget(target);
+  };
+
+  const openTimePicker = (target: TimePickerTarget) => {
+    Keyboard.dismiss();
+    setDatePickerTarget(null);
+    setTimePickerTarget(target);
+    void loadEventTimeRanges();
+  };
+
+  const loadEventTimeRanges = async () => {
+    const request = ++availabilityRequest.current;
+    const firstDate = startDate <= endDate ? startDate : endDate;
+    const lastDate = startDate <= endDate ? endDate : startDate;
+    setAvailabilityStatus('loading');
+    setAvailabilityError('');
+    try {
+      const result = await onLoadEventTimes(firstDate, lastDate);
+      if (request !== availabilityRequest.current) return;
+      if (result.error) {
+        setAvailabilityStatus('error');
+        setAvailabilityError(result.error);
+        return;
+      }
+      setEventTimeRanges(result.events);
+      setAvailabilityStatus('ready');
+    } catch (error) {
+      if (request !== availabilityRequest.current) return;
+      setAvailabilityStatus('error');
+      setAvailabilityError(error instanceof Error ? error.message : 'Could not load event availability.');
+    }
+  };
+
+  const isTimeOptionDisabled = (time: string) => {
+    if (availabilityStatus !== 'ready' || !timePickerTarget) return true;
+    const candidateStartTime = timePickerTarget === 'start' ? time : startTime;
+    const candidateEndTime = timePickerTarget === 'end' ? time : endTime;
+    const candidateStart = new Date(`${startDate}T${candidateStartTime}:00`);
+    const candidateEnd = new Date(`${endDate}T${candidateEndTime}:00`);
+    if (Number.isNaN(candidateStart.getTime()) || Number.isNaN(candidateEnd.getTime())) return true;
+    if (candidateEnd <= candidateStart) {
+      if (timePickerTarget === 'end') return true;
+      return eventTimeRanges.some((range) => {
+        if (range.id === initialEvent?.id) return false;
+        const existingStart = new Date(range.startAt);
+        const existingEnd = new Date(range.endAt);
+        return existingStart <= candidateStart && existingEnd > candidateStart;
+      });
+    }
+
+    return eventTimeRanges.some((range) => {
+      if (range.id === initialEvent?.id) return false;
+      const existingStart = new Date(range.startAt);
+      const existingEnd = new Date(range.endAt);
+      return existingStart < candidateEnd && existingEnd > candidateStart;
+    });
+  };
+
+  const chooseTime = (time: string) => {
+    if (isTimeOptionDisabled(time)) return;
+    if (timePickerTarget === 'start') setStartTime(time);
+    if (timePickerTarget === 'end') setEndTime(time);
+    setTimePickerTarget(null);
   };
 
   const chooseDate = (day: number) => {
@@ -366,15 +456,14 @@ export function NewEventModal({
                     >
                       <Text style={styles.datePillText}>{startDate}</Text>
                     </TouchableOpacity>
-                    <TextInput
-                      style={[styles.timeText, styles.timeInput]}
-                      value={startTime}
-                      onChangeText={setStartTime}
-                      placeholder="HH:MM"
-                      autoCapitalize="none"
-                      keyboardType="numbers-and-punctuation"
-                      onFocus={() => revealField('startTime')}
-                    />
+                    <TouchableOpacity
+                      style={[styles.datePill, styles.timePickerButton]}
+                      onPress={() => openTimePicker('start')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose event start time"
+                    >
+                      <Text style={styles.timeText}>{startTime}</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
                 <View style={styles.divider} />
@@ -392,15 +481,14 @@ export function NewEventModal({
                     >
                       <Text style={styles.datePillText}>{endDate}</Text>
                     </TouchableOpacity>
-                    <TextInput
-                      style={[styles.timeText, styles.timeInput]}
-                      value={endTime}
-                      onChangeText={setEndTime}
-                      placeholder="HH:MM"
-                      autoCapitalize="none"
-                      keyboardType="numbers-and-punctuation"
-                      onFocus={() => revealField('endTime')}
-                    />
+                    <TouchableOpacity
+                      style={[styles.datePill, styles.timePickerButton]}
+                      onPress={() => openTimePicker('end')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose event end time"
+                    >
+                      <Text style={styles.timeText}>{endTime}</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
               </View>
@@ -586,6 +674,89 @@ export function NewEventModal({
             </View>
           </View>
         )}
+        {timePickerTarget && (
+          <View style={styles.timePickerOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setTimePickerTarget(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Close time picker"
+            />
+            <View style={styles.timePickerCard}>
+              <View style={styles.timePickerHeader}>
+                <View>
+                  <Text style={styles.timePickerTitle}>
+                    Choose {timePickerTarget === 'start' ? 'start' : 'end'} time
+                  </Text>
+                  <Text style={styles.timePickerSubtitle}>15-minute increments</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setTimePickerTarget(null)}
+                  style={styles.datePickerCloseButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close time picker"
+                >
+                  <Text style={styles.datePickerCloseText}>×</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                style={styles.timePickerScroll}
+                contentContainerStyle={styles.timePickerGrid}
+                showsVerticalScrollIndicator
+              >
+                {timePickerOptions.map((time) => {
+                  const isSelected = time === activeTime;
+                  const isDisabled = isTimeOptionDisabled(time);
+                  return (
+                    <View key={time} style={styles.timePickerCell}>
+                      <TouchableOpacity
+                        style={[
+                          styles.timePickerOption,
+                          isSelected && styles.timePickerOptionSelected,
+                          isDisabled && styles.timePickerOptionDisabled,
+                        ]}
+                        disabled={isDisabled}
+                        onPress={() => chooseTime(time)}
+                        accessibilityRole="button"
+                        accessibilityLabel={time}
+                        accessibilityState={{ selected: isSelected, disabled: isDisabled }}
+                      >
+                        <Text
+                          style={[
+                            styles.timePickerOptionText,
+                            isSelected && styles.timePickerOptionTextSelected,
+                            isDisabled && styles.timePickerOptionTextDisabled,
+                          ]}
+                        >
+                          {time}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+              {availabilityStatus === 'loading' && (
+                <View style={styles.availabilityMessage}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.availabilityMessageText}>Checking event times…</Text>
+                </View>
+              )}
+              {availabilityStatus === 'error' && (
+                <View style={styles.availabilityMessage}>
+                  <Text style={styles.availabilityErrorText}>
+                    Could not check availability: {availabilityError}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => { void loadEventTimeRanges(); }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.availabilityRetryText}>Try again</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -748,9 +919,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
+    textAlign: 'center',
   },
-  timeInput: {
-    width: 52,
+  timePickerButton: {
+    width: 70,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
     textAlign: 'center',
   },
   rundownCard: {
@@ -960,4 +1135,56 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   datePickerDayText: { fontSize: 12, color: colors.text },
   datePickerDayTextSelected: { color: colors.surface, fontWeight: '800' },
   datePickerDayTextDisabled: { color: colors.muted },
+  timePickerOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: colors.overlay,
+  },
+  timePickerCard: {
+    width: '100%',
+    maxWidth: 380,
+    maxHeight: 460,
+    borderRadius: 22,
+    padding: 18,
+    backgroundColor: colors.surface,
+  },
+  timePickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  timePickerTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+  timePickerSubtitle: { marginTop: 4, fontSize: 11, color: colors.muted },
+  timePickerScroll: { maxHeight: 360 },
+  timePickerGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  timePickerCell: {
+    width: '25%',
+    padding: 3,
+  },
+  timePickerOption: {
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: colors.surfaceSubtle,
+  },
+  timePickerOptionSelected: { backgroundColor: colors.primary },
+  timePickerOptionDisabled: { backgroundColor: colors.surfaceSubtle, opacity: 0.45 },
+  timePickerOptionText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  timePickerOptionTextSelected: { color: colors.surface },
+  timePickerOptionTextDisabled: { color: colors.muted },
+  availabilityMessage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingTop: 10,
+  },
+  availabilityMessageText: { color: colors.muted, fontSize: 12 },
+  availabilityErrorText: { color: colors.error500, fontSize: 12, flex: 1 },
+  availabilityRetryText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
 });

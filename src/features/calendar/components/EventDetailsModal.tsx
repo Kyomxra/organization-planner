@@ -1,5 +1,5 @@
 import React from 'react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -36,6 +36,12 @@ export function EventDetailsModal({
 }: EventDetailsModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [isDeleteConfirmationVisible, setIsDeleteConfirmationVisible] = useState(false);
+
+  useEffect(() => {
+    if (!visible) setIsDeleteConfirmationVisible(false);
+  }, [visible]);
+
   if (!event) return null;
 
   return (
@@ -124,7 +130,10 @@ export function EventDetailsModal({
                 <TouchableOpacity style={styles.editButton} onPress={onEdit}>
                   <Text style={styles.editButtonText}>Edit event</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.deleteButton} onPress={onDelete}>
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={() => setIsDeleteConfirmationVisible(true)}
+                >
                   <Text style={styles.deleteButtonText}>Delete</Text>
                 </TouchableOpacity>
               </View>
@@ -143,6 +152,41 @@ export function EventDetailsModal({
             ) : null}
           </ScrollView>
         </View>
+        {isDeleteConfirmationVisible && (
+          <View style={styles.deleteConfirmationOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setIsDeleteConfirmationVisible(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel event deletion"
+            />
+            <View accessibilityRole="alert" style={styles.deleteConfirmationDialog}>
+              <Text style={styles.deleteConfirmationTitle}>Delete event?</Text>
+              <Text style={styles.deleteConfirmationMessage}>
+                Are you sure you want to delete "{event.title}"? This cannot be undone.
+              </Text>
+              <View style={styles.deleteConfirmationActions}>
+                <TouchableOpacity
+                  style={[styles.confirmationButton, styles.cancelConfirmationButton]}
+                  onPress={() => setIsDeleteConfirmationVisible(false)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cancelConfirmationText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.confirmationButton, styles.deleteConfirmationButton]}
+                  onPress={() => {
+                    setIsDeleteConfirmationVisible(false);
+                    onDelete?.();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.confirmationDeleteText}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -325,4 +369,70 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 13,
   },
   deleteButtonText: { color: colors.error500, fontSize: 12, fontWeight: '800' },
+  deleteConfirmationOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: colors.overlay,
+    zIndex: 20,
+    elevation: 20,
+  },
+  deleteConfirmationDialog: {
+    width: '100%',
+    maxWidth: 380,
+    padding: 22,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    shadowColor: colors.text,
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 22,
+  },
+  deleteConfirmationTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  deleteConfirmationMessage: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 9,
+  },
+  deleteConfirmationActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 24,
+  },
+  confirmationButton: {
+    minWidth: 92,
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 15,
+    borderRadius: 11,
+  },
+  cancelConfirmationButton: {
+    backgroundColor: colors.surfaceSubtle,
+  },
+  deleteConfirmationButton: {
+    backgroundColor: colors.error500,
+  },
+  cancelConfirmationText: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  confirmationDeleteText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

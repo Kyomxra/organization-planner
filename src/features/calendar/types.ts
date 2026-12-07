@@ -31,6 +31,12 @@ export interface NewCalendarEvent {
   endAt: string;
 }
 
+export interface EventTimeRange {
+  id: string;
+  startAt: string;
+  endAt: string;
+}
+
 export interface EventDraft {
   title: string;
   description: string;
