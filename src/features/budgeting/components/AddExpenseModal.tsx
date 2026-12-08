@@ -19,6 +19,7 @@ import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage, showToast } from '../../auth/utils/feedback';
 import { ExpenseItem, ReceiptDraft } from '../types';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { pickReceiptImage, ReceiptScanUnavailableError } from '../utils/receiptImagePicker';
 import { scanReceiptFromUri } from '../services/receiptScanService';
 
@@ -37,6 +38,7 @@ export function AddExpenseModal({
 }: AddExpenseModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const keyboardInset = useKeyboardInset();
   const [expenseType, setExpenseType] = useState('Meeting Refreshments');
   const [date, setDate] = useState(() => formatLocalDate(new Date()));
   const [total, setTotal] = useState('');
@@ -103,24 +105,41 @@ export function AddExpenseModal({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardWrap}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}>
             {/* Grab handle */}
             <View style={styles.handle} />
 
             {/* Header */}
             <View style={styles.header}>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={10}>
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.closeBtn}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
                 <Text style={styles.closeIcon}>✕</Text>
               </TouchableOpacity>
               <Text style={styles.headerTitle}>Add Expense</Text>
-              <TouchableOpacity onPress={handleSave} style={styles.saveCheckBtn} hitSlop={10}>
+              <TouchableOpacity
+                onPress={handleSave}
+                style={styles.saveCheckBtn}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Save expense"
+              >
                 <Svg width={14} height={14} viewBox="0 0 20 20">
                   <Path d="M4 10.5L8 14.5L16 6.5" stroke={colors.surface} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                 </Svg>
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <ScrollView
+              style={styles.formScroll}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.content}
+            >
               {/* Form Card */}
               <View style={styles.formCard}>
                 {/* Expense Type */}
@@ -134,7 +153,9 @@ export function AddExpenseModal({
                       setExpenseType(next);
                     }}
                   >
-                    <Text style={styles.dashedAddBtnText}>+ {expenseType ? expenseType : 'Add Other'}</Text>
+                    <Text style={styles.dashedAddBtnText} numberOfLines={1}>
+                      + {expenseType ? expenseType : 'Add Other'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -245,6 +266,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   keyboardWrap: {
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -257,6 +280,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     maxHeight: '92%',
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -309,6 +334,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     shadowRadius: 6,
     elevation: 4,
   },
+  formScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   content: {
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -329,13 +358,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingVertical: 13,
   },
   fieldLabel: {
+    flexShrink: 0,
+    marginRight: 12,
     fontSize: 14,
     fontWeight: '600',
     color: colors.text,
-    width: 100,
   },
   fieldInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 13,
     color: colors.text,
     textAlign: 'left',
@@ -343,6 +374,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     outlineWidth: 0,
   },
   dashedAddBtn: {
+    flexShrink: 1,
+    minWidth: 0,
     borderWidth: 1.5,
     borderColor: colors.primary,
     borderStyle: 'dashed',
@@ -359,6 +392,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   dateValueText: {
     fontSize: 13,
@@ -368,6 +402,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   dateInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 13,
     fontWeight: '600',
     color: colors.text,

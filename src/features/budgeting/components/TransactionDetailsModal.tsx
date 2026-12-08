@@ -74,7 +74,13 @@ export function TransactionDetailsModal({
 
           {/* Header */}
           <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={10}>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <Text style={styles.closeIcon}>✕</Text>
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Review Transaction</Text>
@@ -91,8 +97,8 @@ export function TransactionDetailsModal({
                     <Path d="M12 7V12L15 14" stroke={colors.primary} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                 </View>
-                <View>
-                  <Text style={styles.statusTitle}>
+                <View style={styles.statusCopy}>
+                  <Text style={styles.statusTitle} numberOfLines={2}>
                     {expense?.status === 'PENDING'
                       ? 'Waiting for review'
                       : `Transaction ${expense?.status === 'APPROVED' ? 'approved' : 'rejected'}`}
@@ -124,7 +130,7 @@ export function TransactionDetailsModal({
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Expense Type</Text>
                 <View style={styles.expenseChip}>
-                  <Text style={styles.expenseChipText}>{expense?.typeOfCost ?? 'Expense'}</Text>
+                  <Text style={styles.expenseChipText} numberOfLines={1}>{expense?.typeOfCost ?? 'Expense'}</Text>
                 </View>
               </View>
 
@@ -145,7 +151,14 @@ export function TransactionDetailsModal({
 
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Total (Rp)</Text>
-                <Text style={styles.detailValueBold}>{expense?.total ?? '0'}</Text>
+                <Text
+                  style={styles.detailValueBold}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.65}
+                >
+                  {expense?.total ?? '0'}
+                </Text>
               </View>
 
               <View style={styles.divider} />
@@ -181,18 +194,18 @@ export function TransactionDetailsModal({
                     <Text style={styles.receiptShopAddress}>
                       {hasScannedReceipt ? 'Scanned receipt breakdown' : 'Organization expense receipt'}
                     </Text>
-                    <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                    <View style={styles.receiptDashedLine} />
                     {hasScannedReceipt && receiptDetail ? (
                       <>
                         {receiptDetail.items.map((item) => (
                           <View key={item.id} style={styles.receiptItemRow}>
-                            <Text style={styles.receiptItemText}>
+                            <Text style={styles.receiptItemText} numberOfLines={1}>
                               {item.quantity}x {item.name}
                             </Text>
                             <Text style={styles.receiptItemPrice}>Rp{formatRupiah(item.lineTotal)}</Text>
                           </View>
                         ))}
-                        <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                        <View style={styles.receiptDashedLine} />
                         <View style={styles.receiptItemRow}>
                           <Text style={styles.receiptItemText}>Subtotal</Text>
                           <Text style={styles.receiptItemPrice}>Rp{formatRupiah(receiptDetail.subtotal)}</Text>
@@ -212,11 +225,11 @@ export function TransactionDetailsModal({
                       </>
                     ) : (
                       <View style={styles.receiptItemRow}>
-                        <Text style={styles.receiptItemText}>{expense?.description || expense?.typeOfCost}</Text>
+                        <Text style={styles.receiptItemText} numberOfLines={1}>{expense?.description || expense?.typeOfCost}</Text>
                         <Text style={styles.receiptItemPrice}>Rp{expense?.total ?? '0'}</Text>
                       </View>
                     )}
-                    <Text style={styles.receiptDashedLine}>--------------------------------</Text>
+                    <View style={styles.receiptDashedLine} />
                     <View style={styles.receiptTotalRow}>
                       <Text style={styles.receiptTotalLabel}>TOTAL (Rp)</Text>
                       <Text style={styles.receiptTotalPrice}>
@@ -260,7 +273,14 @@ export function TransactionDetailsModal({
                   onPress={onApprove}
                   activeOpacity={0.85}
                 >
-                  <Text style={styles.approveBtnText}>Approve Transaction</Text>
+                  <Text
+                    style={styles.approveBtnText}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.65}
+                  >
+                    Approve Transaction
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -288,6 +308,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -349,8 +371,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingVertical: 12,
   },
   statusLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  statusCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   clockIconBox: {
     marginRight: 10,
@@ -366,6 +394,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 2,
   },
   pendingBadge: {
+    flexShrink: 0,
+    marginLeft: 8,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.secondarySoft,
@@ -405,11 +435,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   detailLabel: {
+    flexShrink: 0,
+    marginRight: 12,
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
   },
   expenseChip: {
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.primarySoft,
@@ -418,10 +452,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingVertical: 4,
   },
   expenseChipText: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: '700',
     color: colors.primary,
-    marginRight: 6,
   },
   chipClose: {
     fontSize: 10,
@@ -442,12 +476,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginLeft: 2,
   },
   detailValueBold: {
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 14,
     fontWeight: '800',
     color: colors.text,
   },
   detailDesc: {
     flex: 1,
+    minWidth: 0,
     textAlign: 'right',
     fontSize: 12,
     color: colors.muted,
@@ -516,21 +553,26 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 2,
   },
   receiptDashedLine: {
-    fontSize: 10,
-    color: colors.muted,
-    textAlign: 'center',
-    marginVertical: 4,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.muted,
+    marginVertical: 8,
   },
   receiptItemRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginVertical: 2,
   },
   receiptItemText: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     fontSize: 10,
     color: colors.text,
   },
   receiptItemPrice: {
+    flexShrink: 0,
     fontSize: 10,
     fontWeight: '700',
     color: colors.text,
@@ -615,7 +657,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   approveBtn: {
     flex: 1.5,
+    minWidth: 0,
     height: 48,
+    paddingHorizontal: 10,
     borderRadius: 14,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -627,6 +671,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     elevation: 3,
   },
   approveBtnText: {
+    width: '100%',
+    textAlign: 'center',
     color: colors.surface,
     fontSize: 13,
     fontWeight: '800',

@@ -18,6 +18,7 @@ import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
 import { IncomeItem } from '../types';
 import { formatLocalDate, isValidLocalDate } from '../../../lib/date';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 
 interface AddRevenueModalProps {
   visible: boolean;
@@ -28,6 +29,7 @@ interface AddRevenueModalProps {
 export function AddRevenueModal({ visible, onClose, onAdd }: AddRevenueModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const keyboardInset = useKeyboardInset();
   const [source, setSource] = useState('');
   const [date, setDate] = useState(() => formatLocalDate(new Date()));
   const [total, setTotal] = useState('');
@@ -73,24 +75,41 @@ export function AddRevenueModal({ visible, onClose, onAdd }: AddRevenueModalProp
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardWrap}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}>
             {/* Drag Handle */}
             <View style={styles.handle} />
 
             {/* Header */}
             <View style={styles.header}>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={10}>
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.closeBtn}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
                 <Text style={styles.closeIcon}>✕</Text>
               </TouchableOpacity>
               <Text style={styles.headerTitle}>Add Revenue</Text>
-              <TouchableOpacity onPress={handleSave} style={styles.saveCheckBtn} hitSlop={10}>
+              <TouchableOpacity
+                onPress={handleSave}
+                style={styles.saveCheckBtn}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Save revenue"
+              >
                 <Svg width={14} height={14} viewBox="0 0 20 20">
                   <Path d="M4 10.5L8 14.5L16 6.5" stroke={colors.surface} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                 </Svg>
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <ScrollView
+              style={styles.formScroll}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.content}
+            >
               {/* Form Card */}
               <View style={styles.formCard}>
                 {/* Source */}
@@ -181,6 +200,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   keyboardWrap: {
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -194,6 +215,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -238,6 +261,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  formScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   content: {
     paddingBottom: 20,
     gap: 14,
@@ -255,19 +282,23 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   fieldLabel: {
-    width: 95,
+    flexShrink: 0,
+    marginRight: 12,
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
   },
   fieldInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 13,
     color: colors.text,
     padding: 0,
     textAlign: 'left',
   },
   datePickerRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -279,6 +310,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   dateInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 13,
     fontWeight: '600',
     color: colors.text,

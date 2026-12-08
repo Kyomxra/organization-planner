@@ -546,17 +546,38 @@ export function BudgetingScreen({
             </Svg>
           </View>
           <Text style={styles.summarySubLabel}>Total Budget Available</Text>
-          <Text style={styles.summaryAmount}>Rp{formatAmount(Math.max(availableBudget, 0))}</Text>
+          <Text
+            style={styles.summaryAmount}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.65}
+          >
+            Rp{formatAmount(Math.max(availableBudget, 0))}
+          </Text>
 
           {/* Stats Row */}
           <View style={styles.statsRow}>
             <View style={styles.statMiniCard}>
               <Text style={styles.statLabel}>Revenue</Text>
-              <Text style={styles.revenueText}>+ Rp{formatAmount(subtotalIncome)}</Text>
+              <Text
+                style={styles.revenueText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+              >
+                + Rp{formatAmount(subtotalIncome)}
+              </Text>
             </View>
             <View style={styles.statMiniCard}>
               <Text style={styles.statLabel}>Expenditures</Text>
-              <Text style={styles.expenditureText}>- Rp{formatAmount(subtotalExpense)}</Text>
+              <Text
+                style={styles.expenditureText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+              >
+                - Rp{formatAmount(subtotalExpense)}
+              </Text>
             </View>
           </View>
 
@@ -582,7 +603,10 @@ export function BudgetingScreen({
             >
               <Text style={styles.filterLabel}>From</Text>
               <View style={styles.filterValueRow}>
-                <Text style={[styles.filterDateInput, !fromDate && styles.filterDatePlaceholder]}>
+                <Text
+                  style={[styles.filterDateInput, !fromDate && styles.filterDatePlaceholder]}
+                  numberOfLines={1}
+                >
                   {fromDate || 'YYYY-MM-DD'}
                 </Text>
                 <Svg width={14} height={14} viewBox="0 0 24 24">
@@ -601,7 +625,10 @@ export function BudgetingScreen({
             >
               <Text style={styles.filterLabel}>To</Text>
               <View style={styles.filterValueRow}>
-                <Text style={[styles.filterDateInput, !toDate && styles.filterDatePlaceholder]}>
+                <Text
+                  style={[styles.filterDateInput, !toDate && styles.filterDatePlaceholder]}
+                  numberOfLines={1}
+                >
                   {toDate || 'YYYY-MM-DD'}
                 </Text>
                 <Svg width={14} height={14} viewBox="0 0 24 24">
@@ -639,7 +666,7 @@ export function BudgetingScreen({
 
             {/* Subtotal Footer */}
             <View style={styles.tableFooterRow}>
-              <Text style={styles.footerLabel}>Subtotal Revenue</Text>
+              <Text style={styles.footerLabel} numberOfLines={1}>Subtotal Revenue</Text>
               <Text style={styles.footerValue}>{subtotalIncome.toLocaleString('id-ID')}</Text>
             </View>
           </View>
@@ -706,7 +733,7 @@ export function BudgetingScreen({
 
             {/* Subtotal Footer */}
             <View style={styles.tableFooterRow}>
-              <Text style={styles.footerLabel}>Subtotal Expenses</Text>
+              <Text style={styles.footerLabel} numberOfLines={1}>Subtotal Expenses</Text>
               <Text style={styles.footerValue}>{subtotalExpense.toLocaleString('id-ID')}</Text>
             </View>
           </View>
@@ -733,7 +760,7 @@ export function BudgetingScreen({
                 <Path d="M4 10.5L8 14.5L16 6.5" stroke={colors.primary} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
               </Svg>
             </View>
-            <Text style={styles.pendingBannerText}>
+            <Text style={styles.pendingBannerText} numberOfLines={2}>
               {pendingExpenses.length > 0
                 ? `${pendingExpenses.length} transaction${pendingExpenses.length === 1 ? '' : 's'} pending review`
                 : 'All transactions reviewed'}
@@ -800,6 +827,7 @@ export function BudgetingScreen({
               <TouchableOpacity
                 style={styles.calendarArrow}
                 onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Previous month"
               >
@@ -807,12 +835,13 @@ export function BudgetingScreen({
                   <Path d="M15 18L9 12L15 6" stroke={colors.text} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </Svg>
               </TouchableOpacity>
-              <Text style={styles.calendarMonthTitle}>
+              <Text style={styles.calendarMonthTitle} numberOfLines={1}>
                 {calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
               </Text>
               <TouchableOpacity
                 style={styles.calendarArrow}
                 onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Next month"
               >
@@ -882,6 +911,9 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     flex: 1,
   },
   content: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 40,
@@ -919,11 +951,13 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
   },
   statsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginBottom: 18,
   },
   statMiniCard: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: 'rgba(255,255,255,0.12)',
     borderRadius: 14,
     paddingHorizontal: 12,
@@ -1056,9 +1090,12 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     justifyContent: 'center',
   },
   calendarMonthTitle: {
+    flex: 1,
+    textAlign: 'center',
     fontSize: 15,
     fontWeight: '800',
     color: colors.text,
+    marginHorizontal: 8,
   },
   calendarWeekdays: {
     flexDirection: 'row',
@@ -1174,7 +1211,7 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     backgroundColor: colors.background,
   },
   transactionDate: {
-    width: 52,
+    flexShrink: 0,
     color: colors.muted,
     fontSize: 11,
     fontWeight: '600',
@@ -1195,6 +1232,8 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     marginTop: 3,
   },
   transactionAmount: {
+    flexShrink: 0,
+    marginLeft: 8,
     color: colors.text,
     fontSize: 12,
     fontWeight: '700',
@@ -1247,11 +1286,14 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     backgroundColor: colors.primarySoft,
   },
   footerLabel: {
+    flex: 1,
+    marginRight: 12,
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
   },
   footerValue: {
+    flexShrink: 0,
     fontSize: 14,
     fontWeight: '800',
     color: colors.primary,
@@ -1311,11 +1353,14 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
     marginRight: 10,
   },
   pendingBannerText: {
+    flex: 1,
     fontSize: 12,
     fontWeight: '600',
     color: colors.warningText,
   },
   pendingChevron: {
+    flexShrink: 0,
+    marginLeft: 8,
     fontSize: 14,
     fontWeight: '700',
     color: colors.warningText,

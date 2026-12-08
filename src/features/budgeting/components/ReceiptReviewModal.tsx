@@ -25,6 +25,7 @@ import {
   validateReceiptTotals,
 } from '../utils/receiptMath';
 import { isValidLocalDate } from '../../../lib/date';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 
 interface ReceiptReviewModalProps {
   visible: boolean;
@@ -52,6 +53,7 @@ export function ReceiptReviewModal({
 }: ReceiptReviewModalProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const keyboardInset = useKeyboardInset();
   const [draft, setDraft] = useState<ReceiptDraft | null>(initialDraft);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -201,7 +203,7 @@ export function ReceiptReviewModal({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardWrap}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}>
             <View style={styles.handle} />
             <View style={styles.header}>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close receipt review">
@@ -211,7 +213,12 @@ export function ReceiptReviewModal({
               <View style={styles.headerSpacer} />
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <ScrollView
+              style={styles.formScroll}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.content}
+            >
               {draft.warning ? (
                 <View style={styles.warningBox}>
                   <Text style={styles.warningText}>{draft.warning}</Text>
@@ -294,7 +301,7 @@ export function ReceiptReviewModal({
                           accessibilityRole="button"
                           accessibilityState={{ selected: active }}
                         >
-                          <Text style={[styles.chipText, active && styles.chipTextActive]}>{member.name}</Text>
+                          <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>{member.name}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -385,6 +392,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   keyboardWrap: {
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -395,6 +404,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
     maxHeight: '94%',
     width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  formScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   handle: {
     alignSelf: 'center',
@@ -475,6 +490,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   fieldHalf: {
     flex: 1,
+    minWidth: 0,
   },
   itemHeader: {
     flexDirection: 'row',
@@ -505,6 +521,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 4,
   },
   chip: {
+    maxWidth: '100%',
     borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
