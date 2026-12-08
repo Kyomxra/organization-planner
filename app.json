@@ -6,7 +6,6 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -41,7 +40,9 @@
           "photosPermission": "Allow Orbit to choose receipt photos from your gallery.",
           "cameraPermission": "Allow Orbit to capture receipt photos for expense scanning."
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-video"
     ]
   }
 }

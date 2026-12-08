@@ -1,11 +1,11 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
-  Linking,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -17,7 +17,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
@@ -46,7 +46,6 @@ type AlbumMedia = {
   file_size: number | null;
   created_at: string;
   signedUrl?: string;
-  urlUnavailable?: boolean;
 };
 
 type DivisionOption = {
@@ -63,27 +62,6 @@ interface AlbumScreenProps {
 
 const BUCKET_NAME = 'organization-albums';
 const SIGNED_URL_DURATION = 60 * 60;
-const MAX_UPLOAD_BYTES = 104_857_600;
-
-const ALLOWED_UPLOAD_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'video/mp4',
-  'video/quicktime',
-  'video/webm',
-]);
-
-function shareUtiForMime(mimeType: string): string {
-  if (mimeType.startsWith('video/')) return 'public.movie';
-  if (mimeType === 'image/png') return 'public.png';
-  return 'public.image';
-}
-
-function formatMaxUploadSize(): string {
-  return `${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB`;
-}
 
 export function AlbumScreen({
   organizationId,
@@ -99,6 +77,7 @@ export function AlbumScreen({
   const [media, setMedia] = useState<AlbumMedia[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<AlbumFolder | null>(null);
   const [selectedMedia, setSelectedMedia] = useState<AlbumMedia | null>(null);
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'image' | 'video'>('all');
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -111,7 +90,49 @@ export function AlbumScreen({
   const [renamingFolder, setRenamingFolder] = useState<AlbumFolder | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');
   const [savingRename, setSavingRename] = useState(false);
-  const [foldersRefreshing, setFoldersRefreshing] = useState(false);
+
+  const filteredMedia = useMemo(() => {
+    if (mediaFilter === 'all') return media;
+    return media.filter((item) => item.media_type === mediaFilter);
+  }, [media, mediaFilter]);
+
+  const videoPlayer = useVideoPlayer(
+    selectedMedia?.media_type === 'video' && selectedMedia.signedUrl
+      ? selectedMedia.signedUrl
+      : null,
+    (player) => {
+      player.loop = true;
+    },
+  );
+
+  useEffect(() => {
+    if (selectedMedia?.media_type === 'video' && selectedMedia.signedUrl) {
+      videoPlayer.play();
+    } else {
+      videoPlayer.pause();
+    }
+  }, [selectedMedia?.id, selectedMedia?.media_type, selectedMedia?.signedUrl, videoPlayer]);
+
+  const navigatePreview = (direction: -1 | 1) => {
+    if (!selectedMedia || filteredMedia.length < 2) return;
+    const currentIndex = filteredMedia.findIndex((item) => item.id === selectedMedia.id);
+    if (currentIndex < 0) return;
+    const nextIndex = (currentIndex + direction + filteredMedia.length) % filteredMedia.length;
+    setSelectedMedia(filteredMedia[nextIndex]);
+  };
+
+  const previewPanResponder = useMemo(
+    () => PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gestureState) =>
+        Math.abs(gestureState.dx) > 25 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
+      onPanResponderRelease: (_event, gestureState) => {
+        if (gestureState.dx < -55) navigatePreview(1);
+        if (gestureState.dx > 55) navigatePreview(-1);
+      },
+    }),
+    [filteredMedia, selectedMedia?.id],
+  );
 
   const isExecutive = role === 'Executive';
   const isCoordinator = role === 'Coordinator';
@@ -122,7 +143,6 @@ export function AlbumScreen({
     if (isExecutive) return true;
 
     if (isCoordinator) {
-      if (!divisionId) return false;
       const folder = folders.find((entry) => entry.id === item.folder_id);
       return Boolean(folder && folder.division_id === divisionId);
     }
@@ -134,7 +154,7 @@ export function AlbumScreen({
     if (isExecutive) return true;
 
     if (isCoordinator) {
-      return Boolean(divisionId && folder.division_id === divisionId);
+      return folder.division_id === divisionId;
     }
 
     return false;
@@ -160,12 +180,8 @@ export function AlbumScreen({
     return folder.division_id === null || folder.division_id === divisionId;
   };
 
-  const loadAlbum = useCallback(async (options?: { refresh?: boolean; isCurrent?: () => boolean }) => {
-    if (options?.refresh) {
-      setFoldersRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const loadAlbum = useCallback(async () => {
+    setLoading(true);
 
     try {
       const [folderResult, divisionResult] = await Promise.all([
@@ -199,8 +215,6 @@ export function AlbumScreen({
           : 'General organization',
       }));
 
-      if (options?.isCurrent && !options.isCurrent()) return;
-
       setDivisions(divisionRows);
       setFolders(mappedFolders);
 
@@ -210,19 +224,16 @@ export function AlbumScreen({
         return mappedFolders.find((folder) => folder.id === current.id) ?? null;
       });
     } catch (error) {
-      showMessage(
+      Alert.alert(
         'Could not load album',
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
-      if (!options?.isCurrent || options.isCurrent()) {
-        setLoading(false);
-        setFoldersRefreshing(false);
-      }
+      setLoading(false);
     }
   }, [organizationId]);
 
-  const loadFolderMedia = useCallback(async (folder: AlbumFolder, isCurrent?: () => boolean) => {
+  const loadFolderMedia = useCallback(async (folder: AlbumFolder) => {
     setLoading(true);
 
     try {
@@ -239,88 +250,64 @@ export function AlbumScreen({
 
       const rows = (data ?? []) as AlbumMedia[];
 
-      if (isCurrent && !isCurrent()) return;
+      const mediaWithUrls = await Promise.all(
+        rows.map(async (item) => {
+          const { data: signedData, error: signedError } = await supabase
+            .storage
+            .from(BUCKET_NAME)
+            .createSignedUrl(item.file_path, SIGNED_URL_DURATION);
 
-      if (rows.length === 0) {
-        setMedia([]);
-        return;
-      }
+          if (signedError) {
+            console.error('Could not create signed URL:', signedError.message);
+            return item;
+          }
 
-      const paths = rows.map((item) => item.file_path);
-      const { data: signedBatch, error: signedError } = await supabase.storage
-        .from(BUCKET_NAME)
-        .createSignedUrls(paths, SIGNED_URL_DURATION);
-
-      if (isCurrent && !isCurrent()) return;
-
-      if (signedError) {
-        showMessage('Could not load media', signedError.message);
-      }
-
-      const urlByPath = new Map(
-        (signedBatch ?? [])
-          .filter((entry) => entry.signedUrl)
-          .map((entry) => [entry.path ?? '', entry.signedUrl] as const),
+          return {
+            ...item,
+            signedUrl: signedData.signedUrl,
+          };
+        }),
       );
-
-      const mediaWithUrls: AlbumMedia[] = rows.map((item) => {
-        const signedUrl = urlByPath.get(item.file_path) ?? undefined;
-        return {
-          ...item,
-          signedUrl,
-          urlUnavailable: !signedUrl,
-        };
-      });
 
       setMedia(mediaWithUrls);
     } catch (error) {
-      showMessage(
+      Alert.alert(
         'Could not load media',
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
-      if (!isCurrent || isCurrent()) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }, [organizationId]);
 
   useEffect(() => {
-    let active = true;
-    void loadAlbum({ isCurrent: () => active });
-    return () => {
-      active = false;
-    };
+    void loadAlbum();
   }, [loadAlbum]);
 
   useEffect(() => {
-    let active = true;
     if (selectedFolder) {
-      void loadFolderMedia(selectedFolder, () => active);
+      void loadFolderMedia(selectedFolder);
     } else {
       setMedia([]);
     }
-    return () => {
-      active = false;
-    };
   }, [selectedFolder?.id, loadFolderMedia]);
 
-  const handleOpenCreateFolder = () => {
+  const openCreateFolder = () => {
     setFolderName('');
     setSelectedDivisionId(isCoordinator ? divisionId : null);
     setFolderModalVisible(true);
   };
 
-  const handleCreateFolder = async () => {
+  const createFolder = async () => {
     const trimmedName = folderName.trim();
 
     if (!trimmedName) {
-      showMessage('Folder name required', 'Enter a name for this folder.');
+      Alert.alert('Folder name required', 'Enter a name for this folder.');
       return;
     }
 
     if (isCoordinator && !divisionId) {
-      showMessage(
+      Alert.alert(
         'No division assigned',
         'Ask an Executive to assign you to a division first.',
       );
@@ -328,7 +315,7 @@ export function AlbumScreen({
     }
 
     if (isCoordinator && selectedDivisionId !== divisionId) {
-      showMessage(
+      Alert.alert(
         'Permission denied',
         'You can only create folders for your own division.',
       );
@@ -344,30 +331,24 @@ export function AlbumScreen({
         throw new Error(userError?.message ?? 'Please sign in again.');
       }
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('album_folders')
         .insert({
           organization_id: organizationId,
           division_id: isCoordinator ? divisionId : selectedDivisionId,
           name: trimmedName,
           created_by: userData.user.id,
-        })
-        .select('id')
-        .maybeSingle();
+        });
 
       if (error) throw error;
-      if (!data) {
-        showMessage('Could not create folder', 'You do not have permission to create this folder.');
-        return;
-      }
 
       setFolderModalVisible(false);
       setFolderName('');
       await loadAlbum();
 
-      showToast('success', 'Folder created', `${trimmedName} has been created.`);
+      Alert.alert('Folder created', `${trimmedName} has been created.`);
     } catch (error) {
-      showMessage(
+      Alert.alert(
         'Could not create folder',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -376,9 +357,9 @@ export function AlbumScreen({
     }
   };
 
-  const handleOpenRenameFolder = (folder: AlbumFolder) => {
+  const openRenameFolder = (folder: AlbumFolder) => {
     if (!canRenameFolder(folder)) {
-      showMessage('Permission denied', 'You cannot rename this folder.');
+      Alert.alert('Permission denied', 'You cannot rename this folder.');
       return;
     }
 
@@ -387,37 +368,31 @@ export function AlbumScreen({
     setRenameModalVisible(true);
   };
 
-  const handleRenameFolder = async () => {
+  const renameFolder = async () => {
     const trimmedName = renameFolderName.trim();
 
     if (!renamingFolder) return;
 
     if (!trimmedName) {
-      showMessage('Folder name required', 'Enter a new folder name.');
+      Alert.alert('Folder name required', 'Enter a new folder name.');
       return;
     }
 
     if (!canRenameFolder(renamingFolder)) {
-      showMessage('Permission denied', 'You cannot rename this folder.');
+      Alert.alert('Permission denied', 'You cannot rename this folder.');
       return;
     }
 
     setSavingRename(true);
 
     try {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('album_folders')
         .update({ name: trimmedName })
         .eq('id', renamingFolder.id)
-        .eq('organization_id', organizationId)
-        .select('id')
-        .maybeSingle();
+        .eq('organization_id', organizationId);
 
       if (error) throw error;
-      if (!data) {
-        showMessage('Could not rename folder', 'You do not have permission to rename this folder.');
-        return;
-      }
 
       setFolders((current) =>
         current.map((folder) =>
@@ -437,9 +412,9 @@ export function AlbumScreen({
       setRenamingFolder(null);
       setRenameFolderName('');
 
-      showToast('success', 'Folder renamed', `Folder name changed to ${trimmedName}.`);
+      Alert.alert('Folder renamed', `Folder name changed to ${trimmedName}.`);
     } catch (error) {
-      showMessage(
+      Alert.alert(
         'Could not rename folder',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -448,12 +423,9 @@ export function AlbumScreen({
     }
   };
 
-  const handleDownloadMedia = async (item: AlbumMedia) => {
+  const downloadMedia = async (item: AlbumMedia) => {
     if (!item.signedUrl) {
-      showMessage(
-        'Download unavailable',
-        'The media URL is not available. Please reload the album.',
-      );
+      Alert.alert('Download unavailable', 'The media URL is not available. Please reload the album.');
       return;
     }
 
@@ -464,7 +436,7 @@ export function AlbumScreen({
         const response = await fetch(item.signedUrl);
 
         if (!response.ok) {
-          throw new Error('Could not download the photo.');
+          throw new Error('Could not download the media file.');
         }
 
         const blob = await response.blob();
@@ -494,29 +466,27 @@ export function AlbumScreen({
         );
 
         if (downloadResult.status < 200 || downloadResult.status >= 300) {
-          throw new Error('Could not download the photo.');
+          throw new Error('Could not download the media file.');
         }
 
         const sharingAvailable = await Sharing.isAvailableAsync();
 
         if (!sharingAvailable) {
-          showMessage(
+          Alert.alert(
             'Download complete',
-            `The file was downloaded to: ${downloadResult.uri}`,
+            `The media file was downloaded to: ${downloadResult.uri}`,
           );
           return;
         }
 
-        const mimeType = item.mime_type || (item.media_type === 'video' ? 'video/mp4' : 'image/jpeg');
-
         await Sharing.shareAsync(downloadResult.uri, {
-          mimeType,
+          mimeType: item.mime_type || (item.media_type === 'video' ? 'video/mp4' : 'image/jpeg'),
           dialogTitle: item.media_type === 'video' ? 'Save or share video' : 'Save or share photo',
-          UTI: shareUtiForMime(mimeType),
+          UTI: item.media_type === 'video' ? 'public.movie' : 'public.image',
         });
       }
     } catch (error) {
-      showMessage(
+      Alert.alert(
         'Download failed',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -524,10 +494,9 @@ export function AlbumScreen({
       setDownloading(false);
     }
   };
-
-  const handleUploadMedia = async (folder: AlbumFolder, mediaType: 'image' | 'video') => {
+    const uploadMedia = async (folder: AlbumFolder, mediaType: 'image' | 'video') => {
     if (!canUploadToFolder(folder)) {
-      showMessage(
+      Alert.alert(
         'Upload not permitted',
         'You do not have permission to upload to this folder.',
       );
@@ -539,7 +508,7 @@ export function AlbumScreen({
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
         if (!permission.granted) {
-          showMessage(
+          Alert.alert(
             'Permission required',
             'Allow access to your photo library to upload media.',
           );
@@ -547,18 +516,11 @@ export function AlbumScreen({
         }
       }
 
-      const pickerOptions: ImagePicker.ImagePickerOptions = {
+      const pickerResult = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: mediaType === 'image' ? ['images'] : ['videos'],
         allowsMultipleSelection: false,
         quality: 0.85,
-      };
-
-      if (mediaType === 'image' && Platform.OS === 'ios') {
-        pickerOptions.preferredAssetRepresentationMode =
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible;
-      }
-
-      const pickerResult = await ImagePicker.launchImageLibraryAsync(pickerOptions);
+      });
 
       if (pickerResult.canceled || !pickerResult.assets?.length) return;
 
@@ -610,20 +572,6 @@ export function AlbumScreen({
           throw new Error('The selected file is empty or could not be read.');
         }
 
-        const fileSize = asset.fileSize ?? fileBlob.size;
-
-        if (fileSize > MAX_UPLOAD_BYTES) {
-          throw new Error(
-            `This file is too large. Album uploads must be ${formatMaxUploadSize()} or smaller.`,
-          );
-        }
-
-        if (!ALLOWED_UPLOAD_MIME_TYPES.has(mimeType)) {
-          throw new Error(
-            `This file type (${mimeType}) is not supported. Use JPEG, PNG, WebP, GIF, MP4, MOV, or WebM up to ${formatMaxUploadSize()}.`,
-          );
-        }
-
         const { error: uploadError } = await supabase
           .storage
           .from(BUCKET_NAME)
@@ -636,7 +584,7 @@ export function AlbumScreen({
 
         uploadedPath = filePath;
 
-        const { data: inserted, error: insertError } = await supabase
+        const { error: insertError } = await supabase
           .from('album_media')
           .insert({
             organization_id: organizationId,
@@ -646,19 +594,17 @@ export function AlbumScreen({
             file_path: filePath,
             media_type: mediaType,
             mime_type: mimeType,
-            file_size: fileSize,
-          })
-          .select('id')
-          .maybeSingle();
+            file_size: asset.fileSize ?? fileBlob.size,
+          });
 
         if (insertError) throw insertError;
-        if (!inserted) {
-          throw new Error('You do not have permission to add media to this folder.');
-        }
 
         await loadFolderMedia(folder);
 
-        showToast('success', 'Upload successful', `${originalName} has been added to the album.`);
+        Alert.alert(
+          'Upload successful',
+          `${originalName} has been added to the album.`,
+        );
       } catch (error) {
         if (uploadedPath) {
           const { error: cleanupError } = await supabase
@@ -667,11 +613,7 @@ export function AlbumScreen({
             .remove([uploadedPath]);
 
           if (cleanupError) {
-            showMessage(
-              'Upload failed',
-              `The file could not be saved, and the incomplete upload could not be removed: ${cleanupError.message}`,
-            );
-            return;
+            console.error('Could not remove incomplete upload:', cleanupError.message);
           }
         }
 
@@ -680,171 +622,145 @@ export function AlbumScreen({
         setUploading(false);
       }
     } catch (error) {
-      showMessage(
+      console.error('Album upload error:', error);
+
+      Alert.alert(
         'Upload failed',
         error instanceof Error ? error.message : 'Please try again.',
       );
     }
   };
 
-  const handleDeleteMedia = (item: AlbumMedia) => {
+  const deleteMedia = (item: AlbumMedia) => {
     if (!canDeleteMedia(item)) {
-      showMessage('Permission denied', 'You cannot delete this media.');
+      Alert.alert('Permission denied', 'You cannot delete this media.');
       return;
     }
 
-    confirmAction(
+    Alert.alert(
       'Delete media',
       `Delete "${item.file_name}" from this album?`,
-      () => {
-        void (async () => {
-          setDeletingId(item.id);
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setDeletingId(item.id);
 
-          try {
-            const { data: removed, error: rowError } = await supabase
-              .from('album_media')
-              .delete()
-              .eq('id', item.id)
-              .eq('organization_id', organizationId)
-              .select('id')
-              .maybeSingle();
+              try {
+                const { error: rowError } = await supabase
+                  .from('album_media')
+                  .delete()
+                  .eq('id', item.id)
+                  .eq('organization_id', organizationId);
 
-            if (rowError) throw rowError;
-            if (!removed) {
-              showToast('error', 'Could not delete media', 'You do not have permission to delete this file.');
-              return;
-            }
+                if (rowError) throw rowError;
 
-            const { error: storageError } = await supabase.storage
-              .from(BUCKET_NAME)
-              .remove([item.file_path]);
+                const { error: storageError } = await supabase
+                  .storage
+                  .from(BUCKET_NAME)
+                  .remove([item.file_path]);
 
-            setMedia((current) =>
-              current.filter((entry) => entry.id !== item.id),
-            );
+                if (storageError) {
+                  Alert.alert(
+                    'Record deleted',
+                    `The database record was deleted, but the storage file could not be removed: ${storageError.message}`,
+                  );
+                }
 
-            if (selectedMedia?.id === item.id) {
-              setSelectedMedia(null);
-            }
+                setMedia((current) =>
+                  current.filter((entry) => entry.id !== item.id),
+                );
 
-            if (storageError) {
-              showMessage(
-                'Record deleted',
-                `The album record was deleted, but the file could not be removed: ${storageError.message}`,
-              );
-              return;
-            }
-
-            showToast('success', 'Media deleted', `${item.file_name} was removed from the album.`);
-          } catch (error) {
-            showMessage(
-              'Could not delete media',
-              error instanceof Error ? error.message : 'Please try again.',
-            );
-          } finally {
-            setDeletingId(null);
-          }
-        })();
-      },
-      'Delete',
+                if (selectedMedia?.id === item.id) {
+                  setSelectedMedia(null);
+                }
+              } catch (error) {
+                Alert.alert(
+                  'Could not delete media',
+                  error instanceof Error ? error.message : 'Please try again.',
+                );
+              } finally {
+                setDeletingId(null);
+              }
+            })();
+          },
+        },
+      ],
     );
   };
 
-  const handleDeleteFolder = (folder: AlbumFolder) => {
+  const deleteFolder = (folder: AlbumFolder) => {
     if (!canDeleteFolder(folder)) {
-      showMessage('Permission denied', 'You cannot delete this folder.');
+      Alert.alert('Permission denied', 'You cannot delete this folder.');
       return;
     }
 
-    confirmAction(
+    Alert.alert(
       'Delete folder',
       `Delete "${folder.name}" and all its media?`,
-      () => {
-        void (async () => {
-          setDeletingId(folder.id);
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setDeletingId(folder.id);
 
-          try {
-            const { data: folderMedia, error: mediaError } = await supabase
-              .from('album_media')
-              .select('file_path')
-              .eq('organization_id', organizationId)
-              .eq('folder_id', folder.id);
+              try {
+                const { data: folderMedia, error: mediaError } = await supabase
+                  .from('album_media')
+                  .select('file_path')
+                  .eq('organization_id', organizationId)
+                  .eq('folder_id', folder.id);
 
-            if (mediaError) throw mediaError;
+                if (mediaError) throw mediaError;
 
-            const paths = (folderMedia ?? [])
-              .map((entry) => entry.file_path)
-              .filter(Boolean);
+                const paths = (folderMedia ?? [])
+                  .map((item) => item.file_path)
+                  .filter(Boolean);
 
-            if (paths.length) {
-              const { error: storageError } = await supabase.storage
-                .from(BUCKET_NAME)
-                .remove(paths);
+                if (paths.length) {
+                  const { error: storageError } = await supabase
+                    .storage
+                    .from(BUCKET_NAME)
+                    .remove(paths);
 
-              if (storageError) throw storageError;
-            }
+                  if (storageError) throw storageError;
+                }
 
-            const { data: removedFolder, error: folderError } = await supabase
-              .from('album_folders')
-              .delete()
-              .eq('id', folder.id)
-              .eq('organization_id', organizationId)
-              .select('id')
-              .maybeSingle();
+                const { error: folderError } = await supabase
+                  .from('album_folders')
+                  .delete()
+                  .eq('id', folder.id)
+                  .eq('organization_id', organizationId);
 
-            if (folderError) throw folderError;
-            if (!removedFolder) {
-              showToast(
-                'error',
-                'Could not delete folder',
-                paths.length
-                  ? 'The files were removed, but the folder record could not be deleted.'
-                  : 'You do not have permission to delete this folder.',
-              );
-              return;
-            }
+                if (folderError) throw folderError;
 
-            showToast('success', 'Folder deleted', `${folder.name} was removed.`);
+                if (selectedFolder?.id === folder.id) {
+                  setSelectedFolder(null);
+                  setMedia([]);
+                }
 
-            if (selectedFolder?.id === folder.id) {
-              setSelectedFolder(null);
-              setMedia([]);
-            }
-
-            setFolders((current) =>
-              current.filter((entry) => entry.id !== folder.id),
-            );
-          } catch (error) {
-            showMessage(
-              'Could not delete folder',
-              error instanceof Error ? error.message : 'Please try again.',
-            );
-          } finally {
-            setDeletingId(null);
-          }
-        })();
-      },
-      'Delete',
+                setFolders((current) =>
+                  current.filter((entry) => entry.id !== folder.id),
+                );
+              } catch (error) {
+                Alert.alert(
+                  'Could not delete folder',
+                  error instanceof Error ? error.message : 'Please try again.',
+                );
+              } finally {
+                setDeletingId(null);
+              }
+            })();
+          },
+        },
+      ],
     );
-  };
-
-  const handleOpenNativeVideo = async (item: AlbumMedia) => {
-    if (!item.signedUrl) {
-      showMessage(
-        'Video unavailable',
-        'The video URL is not available. Please reload the album.',
-      );
-      return;
-    }
-
-    const canOpen = await Linking.canOpenURL(item.signedUrl);
-
-    if (!canOpen) {
-      showMessage('Could not open video', 'This device cannot open the video link.');
-      return;
-    }
-
-    await Linking.openURL(item.signedUrl);
   };
 
   const formatFileSize = (size: number | null) => {
@@ -859,28 +775,29 @@ export function AlbumScreen({
     const canRename = canRenameFolder(item);
 
     return (
-      <View style={styles.folderCard}>
-        <Pressable
-          style={styles.folderMainPress}
-          onPress={() => setSelectedFolder(item)}
-        >
-          <View style={styles.folderIcon}>
-            <Text style={styles.folderIconText}>▣</Text>
-          </View>
+      <Pressable
+        style={styles.folderCard}
+        onPress={() => {
+          setMediaFilter('all');
+          setSelectedFolder(item);
+        }}
+      >
+        <View style={styles.folderIcon}>
+          <Text style={styles.folderIconText}>▣</Text>
+        </View>
 
-          <View style={styles.folderInfo}>
-            <Text style={styles.folderName}>{item.name}</Text>
-            <Text style={styles.folderSubtitle}>{item.divisionName}</Text>
-            {canUpload && (
-              <Text style={styles.permissionText}>Upload available</Text>
-            )}
-          </View>
-        </Pressable>
+        <View style={styles.folderInfo}>
+          <Text style={styles.folderName}>{item.name}</Text>
+          <Text style={styles.folderSubtitle}>{item.divisionName}</Text>
+          {canUpload && (
+            <Text style={styles.permissionText}>Upload available</Text>
+          )}
+        </View>
 
         {canRename && (
           <Pressable
             style={styles.deleteButton}
-            onPress={() => handleOpenRenameFolder(item)}
+            onPress={() => openRenameFolder(item)}
             hitSlop={8}
           >
             <Text style={styles.renameButtonText}>Rename</Text>
@@ -891,7 +808,7 @@ export function AlbumScreen({
           <Pressable
             style={styles.deleteButton}
             disabled={deletingId === item.id}
-            onPress={() => handleDeleteFolder(item)}
+            onPress={() => deleteFolder(item)}
             hitSlop={8}
           >
             {deletingId === item.id
@@ -899,54 +816,32 @@ export function AlbumScreen({
               : <Text style={styles.deleteButtonText}>Delete</Text>}
           </Pressable>
         )}
-      </View>
+      </Pressable>
     );
   };
 
   const renderMedia = ({ item }: { item: AlbumMedia }) => {
     const canDelete = canDeleteMedia(item);
 
-    const openMedia = () => {
-      if (item.urlUnavailable || !item.signedUrl) {
-        showMessage(
-          'Media unavailable',
-          'This file could not be loaded. Pull to refresh or try again later.',
-        );
-        return;
-      }
-
-      if (item.media_type === 'video' && Platform.OS !== 'web') {
-        void handleOpenNativeVideo(item);
-        return;
-      }
-
-      setSelectedMedia(item);
-    };
-
     return (
       <View style={styles.mediaCard}>
-        {item.urlUnavailable ? (
-          <View style={styles.unavailablePreview}>
-            <Text style={styles.unavailableLabel}>Unavailable</Text>
-          </View>
-        ) : item.media_type === 'image' && item.signedUrl ? (
-          <Pressable onPress={openMedia}>
+        <Pressable
+          style={styles.mediaOpenButton}
+          onPress={() => setSelectedMedia(item)}
+        >
+          {item.media_type === 'image' && item.signedUrl ? (
             <Image
               source={{ uri: item.signedUrl }}
               style={styles.mediaPreview}
               resizeMode="cover"
             />
-          </Pressable>
-        ) : item.media_type === 'video' && item.signedUrl ? (
-          <Pressable style={styles.videoPreview} onPress={openMedia}>
-            <Text style={styles.videoIcon}>▶</Text>
-            <Text style={styles.videoLabel}>VIDEO</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.unavailablePreview}>
-            <Text style={styles.unavailableLabel}>Unavailable</Text>
-          </View>
-        )}
+          ) : (
+            <View style={styles.videoPreview}>
+              <Text style={styles.videoIcon}>▶</Text>
+              <Text style={styles.videoLabel}>VIDEO</Text>
+            </View>
+          )}
+        </Pressable>
 
         <View style={styles.mediaInfo}>
           <Text style={styles.mediaName} numberOfLines={2}>
@@ -961,7 +856,7 @@ export function AlbumScreen({
           <Pressable
             style={styles.mediaDeleteButton}
             disabled={deletingId === item.id}
-            onPress={() => handleDeleteMedia(item)}
+            onPress={() => deleteMedia(item)}
           >
             {deletingId === item.id
               ? <ActivityIndicator size="small" color={colors.error500} />
@@ -971,16 +866,13 @@ export function AlbumScreen({
       </View>
     );
   };
-
-  if (selectedFolder) {
+    if (selectedFolder) {
     const canUpload = canUploadToFolder(selectedFolder);
 
     return (
       <View style={styles.root}>
         <View style={styles.header}>
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to folders"
             onPress={() => setSelectedFolder(null)}
             style={styles.backButton}
           >
@@ -1000,7 +892,7 @@ export function AlbumScreen({
             <Pressable
               style={styles.primaryButton}
               disabled={uploading}
-              onPress={() => void handleUploadMedia(selectedFolder, 'image')}
+              onPress={() => void uploadMedia(selectedFolder, 'image')}
             >
               <Text style={styles.primaryButtonText}>+ Add Photo</Text>
             </Pressable>
@@ -1008,7 +900,7 @@ export function AlbumScreen({
             <Pressable
               style={styles.secondaryButton}
               disabled={uploading}
-              onPress={() => void handleUploadMedia(selectedFolder, 'video')}
+              onPress={() => void uploadMedia(selectedFolder, 'video')}
             >
               <Text style={styles.secondaryButtonText}>+ Add Video</Text>
             </Pressable>
@@ -1022,21 +914,51 @@ export function AlbumScreen({
           </View>
         )}
 
+        <View style={styles.filterTabs}>
+          {([
+            { key: 'all', label: `All (${media.length})` },
+            { key: 'image', label: `Photos (${media.filter((item) => item.media_type === 'image').length})` },
+            { key: 'video', label: `Videos (${media.filter((item) => item.media_type === 'video').length})` },
+          ] as const).map((tab) => (
+            <Pressable
+              key={tab.key}
+              onPress={() => setMediaFilter(tab.key)}
+              style={[
+                styles.filterTab,
+                mediaFilter === tab.key && styles.filterTabActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterTabText,
+                  mediaFilter === tab.key && styles.filterTabTextActive,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         {loading ? (
           <View style={styles.centerContent}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
           <FlatList
-            data={media}
+            data={filteredMedia}
             keyExtractor={(item) => item.id}
             renderItem={renderMedia}
             contentContainerStyle={styles.mediaList}
             ListEmptyComponent={
               <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No media yet</Text>
+                <Text style={styles.emptyTitle}>
+                  {media.length === 0 ? 'No media yet' : 'No matching media'}
+                </Text>
                 <Text style={styles.emptySubtitle}>
-                  Photos and videos uploaded to this folder will appear here.
+                  {media.length === 0
+                    ? 'Photos and videos uploaded to this folder will appear here.'
+                    : 'There are no items in this category yet.'}
                 </Text>
               </View>
             }
@@ -1047,25 +969,32 @@ export function AlbumScreen({
           visible={selectedMedia !== null}
           transparent
           animationType="fade"
-          onRequestClose={() => setSelectedMedia(null)}
+          onRequestClose={() => {
+            videoPlayer.pause();
+            setSelectedMedia(null);
+          }}
         >
           <View style={styles.previewOverlay}>
             <View style={styles.previewHeader}>
               <Text style={styles.previewTitle} numberOfLines={1}>
-                {selectedMedia?.file_name ?? 'Photo preview'}
+                {selectedMedia?.file_name ?? 'Media preview'}
               </Text>
 
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close preview"
                 style={styles.previewCloseButton}
-                onPress={() => setSelectedMedia(null)}
+                onPress={() => {
+                  videoPlayer.pause();
+                  setSelectedMedia(null);
+                }}
               >
                 <Text style={styles.previewCloseText}>×</Text>
               </Pressable>
             </View>
 
-            <View style={styles.previewImageContainer}>
+            <View
+              style={styles.previewImageContainer}
+              {...previewPanResponder.panHandlers}
+            >
               {selectedMedia?.signedUrl && selectedMedia.media_type === 'image' && (
                 <Image
                   source={{ uri: selectedMedia.signedUrl }}
@@ -1073,22 +1002,46 @@ export function AlbumScreen({
                   resizeMode="contain"
                 />
               )}
-              {selectedMedia?.signedUrl && selectedMedia.media_type === 'video' && Platform.OS === 'web' && (
-                <video
-                  src={selectedMedia.signedUrl}
-                  controls
-                  style={{ width: '100%', maxHeight: '100%' }}
+
+              {selectedMedia?.signedUrl && selectedMedia.media_type === 'video' && (
+                <VideoView
+                  player={videoPlayer}
+                  style={styles.previewVideo}
+                  contentFit="contain"
+                  nativeControls
+                  allowsPictureInPicture
                 />
               )}
-              {selectedMedia?.signedUrl && selectedMedia.media_type === 'video' && Platform.OS !== 'web' && (
-                <Pressable
-                  style={styles.nativeVideoOpen}
-                  onPress={() => void handleOpenNativeVideo(selectedMedia)}
-                >
-                  <Text style={styles.videoIcon}>▶</Text>
-                  <Text style={styles.nativeVideoOpenText}>Open video</Text>
-                </Pressable>
-              )}
+            </View>
+
+            <View style={styles.previewNavigation}>
+              <Pressable
+                style={[
+                  styles.previewNavButton,
+                  filteredMedia.length < 2 && styles.previewNavButtonDisabled,
+                ]}
+                onPress={() => navigatePreview(-1)}
+                disabled={filteredMedia.length < 2}
+              >
+                <Text style={styles.previewNavText}>‹ Previous</Text>
+              </Pressable>
+
+              <Text style={styles.previewCounter}>
+                {selectedMedia
+                  ? `${filteredMedia.findIndex((item) => item.id === selectedMedia.id) + 1} / ${filteredMedia.length}`
+                  : ''}
+              </Text>
+
+              <Pressable
+                style={[
+                  styles.previewNavButton,
+                  filteredMedia.length < 2 && styles.previewNavButtonDisabled,
+                ]}
+                onPress={() => navigatePreview(1)}
+                disabled={filteredMedia.length < 2}
+              >
+                <Text style={styles.previewNavText}>Next ›</Text>
+              </Pressable>
             </View>
 
             <View style={styles.previewActions}>
@@ -1097,7 +1050,7 @@ export function AlbumScreen({
                 disabled={downloading || !selectedMedia}
                 onPress={() => {
                   if (selectedMedia) {
-                    void handleDownloadMedia(selectedMedia);
+                    void downloadMedia(selectedMedia);
                   }
                 }}
               >
@@ -1110,7 +1063,10 @@ export function AlbumScreen({
 
               <Pressable
                 style={styles.previewCancelButton}
-                onPress={() => setSelectedMedia(null)}
+                onPress={() => {
+                  videoPlayer.pause();
+                  setSelectedMedia(null);
+                }}
                 disabled={downloading}
               >
                 <Text style={styles.previewCancelText}>Close</Text>
@@ -1125,12 +1081,7 @@ export function AlbumScreen({
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to dashboard"
-          onPress={onBack}
-          style={styles.backButton}
-        >
+        <Pressable onPress={onBack} style={styles.backButton}>
           <Text style={styles.backButtonText}>‹</Text>
         </Pressable>
 
@@ -1144,7 +1095,7 @@ export function AlbumScreen({
         {canCreateFolder && (
           <Pressable
             style={styles.createButton}
-            onPress={handleOpenCreateFolder}
+            onPress={openCreateFolder}
           >
             <Text style={styles.createButtonText}>+ Folder</Text>
           </Pressable>
@@ -1171,8 +1122,8 @@ export function AlbumScreen({
               </Text>
             </View>
           }
-          refreshing={foldersRefreshing}
-          onRefresh={() => void loadAlbum({ refresh: true })}
+          refreshing={loading}
+          onRefresh={() => void loadAlbum()}
         />
       )}
 
@@ -1260,7 +1211,7 @@ export function AlbumScreen({
 
               <Pressable
                 style={styles.primaryButton}
-                onPress={() => void handleCreateFolder()}
+                onPress={() => void createFolder()}
                 disabled={savingFolder}
               >
                 {savingFolder
@@ -1306,7 +1257,7 @@ export function AlbumScreen({
 
               <Pressable
                 style={styles.primaryButton}
-                onPress={() => void handleRenameFolder()}
+                onPress={() => void renameFolder()}
                 disabled={savingRename}
               >
                 {savingRename
@@ -1320,7 +1271,6 @@ export function AlbumScreen({
     </View>
   );
 }
-
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: {
     flex: 1,
@@ -1337,8 +1287,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderBottomColor: colors.border,
   },
   backButton: {
-    width: 48,
-    height: 48,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1390,11 +1340,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  folderMainPress: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   folderIcon: {
     width: 45,
@@ -1491,10 +1436,43 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  filterTabs: {
+    flexDirection: 'row',
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  filterTab: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterTabActive: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  filterTabText: {
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  filterTabTextActive: {
+    color: colors.primary,
+  },
   mediaList: {
     paddingHorizontal: 18,
     paddingBottom: 40,
     flexGrow: 1,
+  },
+    mediaOpenButton: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
   },
   mediaCard: {
     flexDirection: 'row',
@@ -1530,31 +1508,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 9,
     fontWeight: '800',
     marginTop: 3,
-  },
-  unavailablePreview: {
-    width: 76,
-    height: 76,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceSubtle,
-  },
-  unavailableLabel: {
-    color: colors.muted,
-    fontSize: 9,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  nativeVideoOpen: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  nativeVideoOpenText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 8,
   },
   mediaInfo: {
     flex: 1,
@@ -1602,7 +1555,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 22,
-    backgroundColor: colors.overlay,
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   modalCard: {
     maxHeight: '85%',
@@ -1698,7 +1651,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   previewOverlay: {
     flex: 1,
-    backgroundColor: colors.primaryDark,
+    backgroundColor: 'rgba(0,0,0,0.94)',
     paddingHorizontal: 18,
     paddingTop: Platform.OS === 'web' ? 24 : 48,
     paddingBottom: 28,
@@ -1711,7 +1664,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   previewTitle: {
     flex: 1,
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
     marginRight: 12,
@@ -1722,10 +1675,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.overlay,
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   previewCloseText: {
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: 28,
     lineHeight: 30,
   },
@@ -1738,6 +1691,38 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   previewImage: {
     width: '100%',
     height: '100%',
+  },
+  previewVideo: {
+    width: '100%',
+    height: '100%',
+    maxWidth: 1100,
+  },
+  previewNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+  },
+  previewNavButton: {
+    minWidth: 92,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  previewNavButtonDisabled: {
+    opacity: 0.35,
+  },
+  previewNavText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  previewCounter: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   previewActions: {
     flexDirection: 'row',
@@ -1767,10 +1752,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.overlay,
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   previewCancelText: {
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
