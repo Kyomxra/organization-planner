@@ -119,12 +119,6 @@ export function EventDetailsModal({
               <Text style={styles.descHeading}>DESCRIPTION</Text>
               <Text style={styles.descBody}>{event.description}</Text>
             </View>
-            {event.notes ? (
-              <View style={styles.card}>
-                <Text style={styles.descHeading}>NOTES</Text>
-                <Text style={styles.descBody}>{event.notes}</Text>
-              </View>
-            ) : null}
             {canManageEvent && (
               <View style={styles.manageRow}>
                 <TouchableOpacity style={styles.editButton} onPress={onEdit}>

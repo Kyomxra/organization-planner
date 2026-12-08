@@ -93,7 +93,6 @@ export function NewEventModal({
   const [startTime, setStartTime] = useState('09:00');
   const [endDate, setEndDate] = useState(initialDate);
   const [endTime, setEndTime] = useState('10:00');
-  const [notes, setNotes] = useState('');
   const [rundownId, setRundownId] = useState<string | null>(null);
   const [rundownTitle, setRundownTitle] = useState<string | null>(null);
   const [datePickerTarget, setDatePickerTarget] = useState<DatePickerTarget | null>(null);
@@ -153,7 +152,6 @@ export function NewEventModal({
     if (draft && (!initialEvent || draft.eventId === initialEvent.id)) {
       setTitle(draft.title);
       setDescription(draft.description);
-      setNotes(draft.notes);
       setStartDate(draft.startDate);
       setStartTime(draft.startTime);
       setEndDate(draft.endDate);
@@ -171,7 +169,6 @@ export function NewEventModal({
       setStartTime(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`);
       setEndDate(formatLocalDate(end));
       setEndTime(`${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`);
-      setNotes(initialEvent.notes ?? '');
       setRundownId(initialEvent.linkedRundown?.id ?? null);
       setRundownTitle(initialEvent.linkedRundown?.title ?? null);
       return;
@@ -185,7 +182,6 @@ export function NewEventModal({
     setStartTime('09:00');
     setEndDate(defaultDate);
     setEndTime('10:00');
-    setNotes('');
     setRundownId(null);
     setRundownTitle(null);
   }, [draft, initialDate, initialEvent, visible]);
@@ -336,7 +332,6 @@ export function NewEventModal({
       title: title.trim(),
       category: initialEvent?.category.toLowerCase() ?? 'organization meeting',
       description,
-      notes,
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
     }, {
@@ -493,44 +488,6 @@ export function NewEventModal({
                 </View>
               </View>
 
-              {/* Notes */}
-              <View
-                style={styles.card}
-                ref={(node) => { fieldRefs.current.notes = node as FieldFrame | null; }}
-              >
-                <View style={styles.notesHeader}>
-                  <View style={styles.notesHeaderLeft}>
-                    <Svg width={16} height={16} viewBox="0 0 24 24" style={styles.noteIcon}>
-                      <Path
-                        d="M11 4H4C2.9 4 2 4.9 2 6V20C2 21.1 2.9 22 4 22H18C19.1 22 20 21.1 20 20V13"
-                        stroke={colors.primary}
-                        strokeWidth={2}
-                        strokeLinecap="round"
-                        fill="none"
-                      />
-                      <Path
-                        d="M18.5 2.5C19.3 1.7 20.7 1.7 21.5 2.5C22.3 3.3 22.3 4.7 21.5 5.5L12 15L8 16L9 12L18.5 2.5Z"
-                        stroke={colors.primary}
-                        strokeWidth={2}
-                        fill="none"
-                      />
-                    </Svg>
-                    <Text style={styles.notesTitle}>Notes</Text>
-                  </View>
-                  <TouchableOpacity style={styles.orangeAddBtn} hitSlop={8}>
-                    <Text style={styles.orangeAddText}>+</Text>
-                  </TouchableOpacity>
-                </View>
-                <TextInput
-                  style={styles.notesInput}
-                  value={notes}
-                  onChangeText={setNotes}
-                  placeholder="Write the notes for participants."
-                  placeholderTextColor={colors.placeholder}
-                  multiline
-                  onFocus={() => revealField('notes')}
-                />
-              </View>
               {canAttachRundown && onChooseRundown ? (
                 <View style={styles.rundownChoice}>
                   <TouchableOpacity
@@ -540,7 +497,6 @@ export function NewEventModal({
                       onChooseRundown({
                         title,
                         description,
-                        notes,
                         startDate,
                         startTime,
                         endDate,
@@ -992,44 +948,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 11,
     color: colors.muted,
     fontWeight: '700',
-  },
-  notesHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  notesHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  noteIcon: {
-    marginRight: 6,
-  },
-  notesTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  orangeAddBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.secondarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orangeAddText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.primary,
-    lineHeight: 16,
-  },
-  notesInput: {
-    fontSize: 12,
-    color: colors.muted,
-    lineHeight: 18,
-    padding: 0,
   },
   rundownChoice: {
     flexDirection: 'row',

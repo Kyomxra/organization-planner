@@ -44,7 +44,6 @@ type EventRow = {
   start_at: string;
   end_at: string;
   description: string;
-  notes: string;
 };
 
 type EventTimeRow = { id: string; start_at: string; end_at: string };
@@ -119,7 +118,7 @@ export function CalendarScreen({
     const rangeEnd = new Date(monthYear, monthIndex + 1, 1);
     const { data: eventRows, error } = await supabase
       .from('events')
-      .select('id, title, category, division_id, start_at, end_at, description, notes')
+      .select('id, title, category, division_id, start_at, end_at, description')
       .eq('organization_id', organizationId)
       .lt('start_at', rangeEnd.toISOString())
       .gt('end_at', rangeStart.toISOString())
@@ -202,7 +201,6 @@ export function CalendarScreen({
         endTime: formatEventTime(end),
         duration,
         description: row.description,
-        notes: row.notes,
         linkedRundown: rundown ? {
           id: rundown.id,
           title: rundown.title,
@@ -307,7 +305,6 @@ export function CalendarScreen({
       title: event.title,
       category: event.category.toLowerCase(),
       description: event.description,
-      notes: event.notes,
       start_at: event.startAt,
       end_at: event.endAt,
       division_id: role === 'Coordinator' ? divisionId : editingEvent?.divisionId ?? null,

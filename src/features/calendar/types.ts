@@ -19,14 +19,12 @@ export interface CalendarEvent {
     id: string;
     title: string;
   };
-  notes?: string;
 }
 
 export interface NewCalendarEvent {
   title: string;
   category: string;
   description: string;
-  notes: string;
   startAt: string;
   endAt: string;
 }
@@ -40,7 +38,6 @@ export interface EventTimeRange {
 export interface EventDraft {
   title: string;
   description: string;
-  notes: string;
   startDate: string;
   startTime: string;
   endDate: string;
