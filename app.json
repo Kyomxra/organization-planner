@@ -21,7 +21,9 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "package": "com.anonymous.organizationplannermobile"
     },
@@ -43,6 +45,12 @@
       ],
       "expo-asset",
       "expo-video"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "75fd7509-575e-4406-bbaa-efab19cf9866"
+      }
+    },
+    "owner": "gigihsstra"
   }
 }

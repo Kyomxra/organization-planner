@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Linking, Platform } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
+import { adoptAuthRedirect, getAuthRedirectUrl } from '../utils/authRedirect';
 import { showMessage, showToast } from '../utils/feedback';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 
@@ -96,6 +98,22 @@ export function useAuthFlow() {
       isMounted = false;
       if (splashTimer) clearTimeout(splashTimer);
       subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+    const handleUrl = (url: string | null) => {
+      void adoptAuthRedirect(url).then((message) => {
+        if (active && message) showMessage('Could not confirm email', message);
+      });
+    };
+    Linking.getInitialURL().then((url) => handleUrl(url ?? null)).catch(() => undefined);
+    const subscription = Linking.addEventListener('url', (event) => handleUrl(event.url));
+    return () => {
+      active = false;
+      subscription.remove();
     };
   }, []);
 
@@ -244,6 +262,7 @@ export function useAuthFlow() {
         password: signupPassword,
         options: {
           data: { full_name: fullName.trim() },
+          emailRedirectTo: getAuthRedirectUrl(),
         },
       });
       if (error) {
