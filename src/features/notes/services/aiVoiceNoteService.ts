@@ -64,6 +64,13 @@ function getSttConfig(): SttConfig {
   return { apiKey, baseUrl, model };
 }
 
+function speechModelsFor(model: string): string[] {
+  // STT-3.7 covers 32 languages. With language detection on, AssemblyAI
+  // stays on that model unless Universal-2 is listed as the fallback.
+  if (model === 'universal-2') return [model];
+  return [model, 'universal-2'];
+}
+
 function getLlmConfig(): AiConfig {
   const apiKey = process.env.EXPO_PUBLIC_LLM_API_KEY?.trim();
   if (!apiKey) throw new AiNotConfiguredError();
@@ -192,7 +199,7 @@ export async function transcribeAudio(audioUri: string): Promise<string> {
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({
       audio_url: readUploadUrl(uploaded),
-      speech_models: [model],
+      speech_models: speechModelsFor(model),
       language_detection: true,
     }),
   });
