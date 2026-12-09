@@ -167,6 +167,7 @@ export function DivisionTasksScreen({
         title={screenTitle ?? (memberView ? 'My Tasks' : 'Division Tasks')}
         subtitle={taskCountLabel}
         onBack={onBack}
+        variant="blue"
       />
 
       <View style={styles.pillsWrap}>

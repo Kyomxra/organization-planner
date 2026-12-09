@@ -127,6 +127,7 @@ export function SelectRundownScreen({
         title="Choose a rundown"
         subtitle={`For ${eventTitle}`}
         onBack={onBack}
+        variant="blue"
       />
       <AppSearchBar
         value={searchQuery}

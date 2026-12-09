@@ -463,6 +463,7 @@ export function EditRundownScreen({ organizationId, rundown, onBack, onSave }: E
         title={rundown ? 'Edit rundown' : 'New rundown'}
         subtitle="Set the event details and agenda timing"
         onBack={onBack}
+        variant="blue"
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

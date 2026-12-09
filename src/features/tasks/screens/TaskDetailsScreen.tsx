@@ -55,7 +55,7 @@ function BackButton({ onPress }: { onPress: () => void }) {
         <Path
           d="M15 18L9 12L15 6"
           fill="none"
-          stroke={colors.text}
+          stroke="#FFFFFF"
           strokeWidth={2.4}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -1059,21 +1059,22 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: 18,
+      paddingHorizontal: 18,
+      paddingTop: 18,
+      paddingBottom: 16,
+      backgroundColor: colors.primaryDark,
     },
     backButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: 'rgba(255,255,255,0.14)',
       alignItems: 'center',
       justifyContent: 'center',
     },
     headerTitle: {
-      color: colors.text,
-      fontSize: 16,
+      color: '#FFFFFF',
+      fontSize: 19,
       fontWeight: '800',
     },
     spacer: {

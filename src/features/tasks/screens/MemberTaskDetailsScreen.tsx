@@ -107,9 +107,9 @@ export function MemberTaskDetailsScreen({
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18 },
-  back: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-  headerTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, backgroundColor: colors.primaryDark },
+  back: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  headerTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '800' },
   spacer: { width: 54 },
   content: { padding: 20, paddingTop: 4, paddingBottom: 30 },
   title: { color: colors.text, fontSize: 22, fontWeight: '800' },

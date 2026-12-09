@@ -10,7 +10,7 @@ interface ScreenHeaderProps {
   subtitle?: string;
   onBack?: () => void;
   rightSlot?: React.ReactNode;
-  variant?: 'clean' | 'hero';
+  variant?: 'clean' | 'hero' | 'blue';
 }
 
 /**
@@ -78,6 +78,42 @@ export function ScreenHeader({
     );
   }
 
+  if (variant === 'blue') {
+    return (
+      <View style={styles.blueWrapper}>
+        <View style={styles.blueLeft}>
+          {onBack ? (
+            <TouchableOpacity
+              onPress={onBack}
+              style={styles.blueBackBtn}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path
+                  d="M15 18L9 12L15 6"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.blueTitleBlock}>
+            <Text style={styles.blueTitle} numberOfLines={1}>{title}</Text>
+            {subtitle ? <Text style={styles.blueSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
+          </View>
+        </View>
+
+        {rightSlot ? <View style={styles.rightWrap}>{rightSlot}</View> : null}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.cleanWrapper}>
       <View style={styles.cleanLeft}>
@@ -116,6 +152,43 @@ export function ScreenHeader({
 const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
   const heroBg = mode === 'dark' ? '#0F1E42' : colors.primaryDark;
   return StyleSheet.create({
+    blueWrapper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 18,
+      paddingTop: 18,
+      paddingBottom: 16,
+      backgroundColor: colors.primaryDark,
+    },
+    blueLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flex: 1,
+      marginRight: 10,
+    },
+    blueBackBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: 'rgba(255,255,255,0.14)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    blueTitleBlock: {
+      flex: 1,
+    },
+    blueTitle: {
+      fontSize: 19,
+      fontWeight: '800',
+      color: '#FFFFFF',
+    },
+    blueSubtitle: {
+      marginTop: 3,
+      fontSize: 11,
+      color: 'rgba(255,255,255,0.72)',
+    },
     cleanWrapper: {
       flexDirection: 'row',
       alignItems: 'center',

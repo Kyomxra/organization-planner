@@ -191,6 +191,7 @@ export function RundownListScreen({
         title="Rundowns"
         subtitle={isEmpty ? organizationName : `${organizationName} · ${rundowns.length} saved`}
         onBack={onBack}
+        variant="blue"
       />
       <AppSearchBar
         value={searchQuery}

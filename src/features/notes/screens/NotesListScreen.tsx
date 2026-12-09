@@ -242,6 +242,7 @@ export function NotesListScreen({
         title="Notes"
         subtitle={`${organizationName} · ${visibleNoteCount} ${visibleNoteCount === 1 ? 'note' : 'notes'}`}
         onBack={onBack}
+        variant="blue"
         rightSlot={(
           <TouchableOpacity
             style={styles.searchBtn}
@@ -250,8 +251,8 @@ export function NotesListScreen({
             accessibilityLabel="Toggle search"
           >
             <Svg width={18} height={18} viewBox="0 0 24 24">
-              <Circle cx="11" cy="11" r="7" stroke={colors.text} strokeWidth={1.9} fill="none" />
-              <Path d="M16.5 16.5L21 21" stroke={colors.text} strokeWidth={1.9} strokeLinecap="round" />
+              <Circle cx="11" cy="11" r="7" stroke="#FFFFFF" strokeWidth={1.9} fill="none" />
+              <Path d="M16.5 16.5L21 21" stroke="#FFFFFF" strokeWidth={1.9} strokeLinecap="round" />
             </Svg>
           </TouchableOpacity>
         )}
@@ -411,9 +412,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 13,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: 'rgba(255,255,255,0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },

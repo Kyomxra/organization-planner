@@ -108,6 +108,7 @@ export function RundownDetailsScreen({
         title="Rundown"
         subtitle="Agenda details"
         onBack={onBack}
+        variant="blue"
         rightSlot={canEdit ? (
           <View style={styles.headerActions}>
             <TouchableOpacity

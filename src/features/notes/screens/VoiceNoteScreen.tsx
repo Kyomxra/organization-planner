@@ -197,7 +197,7 @@ export function VoiceNoteScreen({
             <Path
               d="M15 18L9 12L15 6"
               fill="none"
-              stroke={colors.text}
+              stroke="#FFFFFF"
               strokeWidth={2.4}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -326,24 +326,23 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 16,
+    backgroundColor: colors.primaryDark,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1.2,
-    borderColor: colors.border,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
-    color: colors.text,
+    color: '#FFFFFF',
   },
   headerSpacer: {
     width: 36,

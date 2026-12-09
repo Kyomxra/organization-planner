@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -18,10 +17,11 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import Svg, { Path } from 'react-native-svg';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
-import { showMessage } from '../../auth/utils/feedback';
+import { confirmAction, showMessage, showToast } from '../../auth/utils/feedback';
 
 type AlbumRole = 'Executive' | 'Coordinator' | 'Participant';
 type AccessLevel = 'no_access' | 'view_only' | 'can_edit';
@@ -876,7 +876,8 @@ export function AlbumScreen({
 
         await loadFolderMedia(folder);
 
-        showMessage(
+        showToast(
+          'success',
           'Upload successful',
           `${originalName} has been added to the album.`,
         );
@@ -901,7 +902,8 @@ export function AlbumScreen({
     } catch (error) {
       console.error('Album upload error:', error);
 
-      showMessage(
+      showToast(
+        'error',
         'Upload failed',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -910,136 +912,140 @@ export function AlbumScreen({
 
   const deleteMedia = (item: AlbumMedia) => {
     if (!canDeleteMedia(item)) {
-      showMessage('Permission denied', 'You cannot delete this media.');
+      showToast('error', 'Could not delete media', 'You cannot delete this media.');
       return;
     }
 
-    Alert.alert(
-      'Delete media',
-      `Delete "${item.file_name}" from this album?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setDeletingId(item.id);
+    confirmAction(
+      'Delete media?',
+      `Are you sure you want to delete "${item.file_name}" from this album? This cannot be undone.`,
+      () => {
+        void (async () => {
+          setDeletingId(item.id);
 
-              try {
-                const { error: rowError } = await supabase
-                  .from('album_media')
-                  .delete()
-                  .eq('id', item.id)
-                  .eq('organization_id', organizationId);
+          try {
+            const { data, error: rowError } = await supabase
+              .from('album_media')
+              .delete()
+              .eq('id', item.id)
+              .eq('organization_id', organizationId)
+              .select('id')
+              .maybeSingle();
 
-                if (rowError) throw rowError;
+            if (rowError) throw rowError;
+            if (!data) {
+              throw new Error('You may not have permission to delete this media.');
+            }
 
-                const { error: storageError } = await supabase.storage
-                  .from(BUCKET_NAME)
-                  .remove([item.file_path]);
+            const { error: storageError } = await supabase.storage
+              .from(BUCKET_NAME)
+              .remove([item.file_path]);
 
-                if (storageError) {
-                  showMessage(
-                    'Record deleted',
-                    `The database record was deleted, but the storage file could not be removed: ${storageError.message}`,
-                  );
-                }
+            setMedia((current) =>
+              current.filter((entry) => entry.id !== item.id),
+            );
 
-                setMedia((current) =>
-                  current.filter((entry) => entry.id !== item.id),
-                );
+            if (selectedMedia?.id === item.id) {
+              setSelectedMedia(null);
+            }
 
-                if (selectedMedia?.id === item.id) {
-                  setSelectedMedia(null);
-                }
-              } catch (error) {
-                showMessage(
-                  'Could not delete media',
-                  error instanceof Error ? error.message : 'Please try again.',
-                );
-              } finally {
-                setDeletingId(null);
-              }
-            })();
-          },
-        },
-      ],
+            if (storageError) {
+              showToast(
+                'error',
+                'Media deleted with an issue',
+                `The media record was deleted, but its storage file could not be removed: ${storageError.message}`,
+              );
+            } else {
+              showToast('success', 'Media deleted', 'The media was deleted successfully.');
+            }
+          } catch (error) {
+            showToast(
+              'error',
+              'Could not delete media',
+              error instanceof Error ? error.message : 'Please try again.',
+            );
+          } finally {
+            setDeletingId(null);
+          }
+        })();
+      },
+      'Delete',
     );
   };
 
   const deleteFolder = (folder: AlbumFolder) => {
     if (!canDeleteFolder(folder)) {
-      showMessage('Permission denied', 'You cannot delete this folder.');
+      showToast('error', 'Could not delete folder', 'You cannot delete this folder.');
       return;
     }
 
-    Alert.alert(
-      'Delete folder',
-      `Delete "${folder.name}" and all its media?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setDeletingId(folder.id);
+    confirmAction(
+      'Delete folder?',
+      `Are you sure you want to delete "${folder.name}" and all its media? This cannot be undone.`,
+      () => {
+        void (async () => {
+          setDeletingId(folder.id);
 
-              try {
-                const { data: folderMedia, error: mediaError } =
-                  await supabase
-                    .from('album_media')
-                    .select('file_path')
-                    .eq('organization_id', organizationId)
-                    .eq('folder_id', folder.id);
+          try {
+            const { data: folderMedia, error: mediaError } = await supabase
+              .from('album_media')
+              .select('file_path')
+              .eq('organization_id', organizationId)
+              .eq('folder_id', folder.id);
 
-                if (mediaError) throw mediaError;
+            if (mediaError) throw mediaError;
 
-                const paths = (folderMedia ?? [])
-                  .map((item) => item.file_path)
-                  .filter(Boolean);
+            const paths = (folderMedia ?? [])
+              .map((item) => item.file_path)
+              .filter(Boolean);
 
-                if (paths.length) {
-                  const { error: storageError } = await supabase.storage
-                    .from(BUCKET_NAME)
-                    .remove(paths);
+            if (paths.length) {
+              const { error: storageError } = await supabase.storage
+                .from(BUCKET_NAME)
+                .remove(paths);
 
-                  if (storageError) throw storageError;
-                }
+              if (storageError) throw storageError;
+            }
 
-                const { error: folderError } = await supabase
-                  .from('album_folders')
-                  .delete()
-                  .eq('id', folder.id)
-                  .eq('organization_id', organizationId);
+            const { data, error: folderError } = await supabase
+              .from('album_folders')
+              .delete()
+              .eq('id', folder.id)
+              .eq('organization_id', organizationId)
+              .select('id')
+              .maybeSingle();
 
-                if (folderError) throw folderError;
+            if (folderError) throw folderError;
+            if (!data) {
+              throw new Error('You may not have permission to delete this folder.');
+            }
 
-                if (selectedFolder?.id === folder.id) {
-                  setSelectedFolder(null);
-                  setMedia([]);
-                }
+            if (selectedFolder?.id === folder.id) {
+              setSelectedFolder(null);
+              setMedia([]);
+            }
 
-                setFolders((current) =>
-                  current.filter((entry) => entry.id !== folder.id),
-                );
+            setFolders((current) =>
+              current.filter((entry) => entry.id !== folder.id),
+            );
 
-                setFolderAccess((current) =>
-                  current.filter((entry) => entry.folder_id !== folder.id),
-                );
-              } catch (error) {
-                showMessage(
-                  'Could not delete folder',
-                  error instanceof Error ? error.message : 'Please try again.',
-                );
-              } finally {
-                setDeletingId(null);
-              }
-            })();
-          },
-        },
-      ],
+            setFolderAccess((current) =>
+              current.filter((entry) => entry.folder_id !== folder.id),
+            );
+
+            showToast('success', 'Folder deleted', 'The folder and its media were deleted successfully.');
+          } catch (error) {
+            showToast(
+              'error',
+              'Could not delete folder',
+              error instanceof Error ? error.message : 'Please try again.',
+            );
+          } finally {
+            setDeletingId(null);
+          }
+        })();
+      },
+      'Delete',
     );
   };
 
@@ -1190,6 +1196,111 @@ export function AlbumScreen({
     );
   };
 
+  const accessModal = (
+    <Modal
+      visible={accessModalVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => {
+        if (!savingAccess) setAccessModalVisible(false);
+      }}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Manage Division Access</Text>
+          <Text style={styles.modalSubtitle}>
+            {accessFolder
+              ? `Choose which Divisions can access "${accessFolder.name}".`
+              : 'Configure access for each Division.'}
+          </Text>
+
+          <ScrollView
+            style={styles.accessDivisionList}
+            showsVerticalScrollIndicator
+          >
+            {divisions.map((division) => (
+              <View key={division.id} style={styles.accessDivisionCard}>
+                <Text style={styles.accessDivisionName}>
+                  {division.name}
+                </Text>
+
+                <View style={styles.accessOptions}>
+                  {ACCESS_OPTIONS.map((option) => {
+                    const isSelected =
+                      (accessLevels[division.id] ?? 'no_access') ===
+                      option.value;
+
+                    return (
+                      <Pressable
+                        key={option.value}
+                        style={[
+                          styles.accessOption,
+                          isSelected && styles.accessOptionSelected,
+                        ]}
+                        disabled={savingAccess}
+                        onPress={() =>
+                          updateAccessLevel(division.id, option.value)
+                        }
+                      >
+                        <View style={styles.accessOptionHeader}>
+                          <Text
+                            style={[
+                              styles.accessOptionLabel,
+                              isSelected &&
+                                styles.accessOptionLabelSelected,
+                            ]}
+                          >
+                            {option.label}
+                          </Text>
+
+                          {isSelected && (
+                            <Text style={styles.selectedMark}>✓</Text>
+                          )}
+                        </View>
+
+                        <Text style={styles.accessOptionDescription}>
+                          {option.description}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+
+            {divisions.length === 0 && (
+              <Text style={styles.emptyAccessText}>
+                There are no Divisions in this organization.
+              </Text>
+            )}
+          </ScrollView>
+
+          <View style={styles.modalActions}>
+            <Pressable
+              style={styles.cancelButton}
+              onPress={() => setAccessModalVisible(false)}
+              disabled={savingAccess}
+            >
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.primaryButton}
+              onPress={() => void saveAccessSettings()}
+              disabled={savingAccess}
+            >
+              {savingAccess ? (
+                <ActivityIndicator color={colors.surface} />
+              ) : (
+                <Text style={styles.primaryButtonText}>Save Access</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
   if (selectedFolder) {
     const canUpload = canUploadToFolder(selectedFolder);
     const accessLevel = getFolderAccessLevel(selectedFolder);
@@ -1200,8 +1311,19 @@ export function AlbumScreen({
           <Pressable
             onPress={() => setSelectedFolder(null)}
             style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
-            <Text style={styles.backButtonText}>‹</Text>
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path
+                d="M15 18L9 12L15 6"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
           </Pressable>
 
           <View style={styles.headerTextContainer}>
@@ -1430,6 +1552,7 @@ export function AlbumScreen({
             </View>
           </View>
         </Modal>
+        {accessModal}
       </View>
     );
   }
@@ -1437,8 +1560,22 @@ export function AlbumScreen({
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} style={styles.backButton}>
-          <Text style={styles.backButtonText}>‹</Text>
+        <Pressable
+          onPress={onBack}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Svg width={20} height={20} viewBox="0 0 24 24">
+            <Path
+              d="M15 18L9 12L15 6"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
         </Pressable>
 
         <View style={styles.headerTextContainer}>
@@ -1580,108 +1717,7 @@ export function AlbumScreen({
         </View>
       </Modal>
 
-      <Modal
-        visible={accessModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!savingAccess) setAccessModalVisible(false);
-        }}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Manage Division Access</Text>
-            <Text style={styles.modalSubtitle}>
-              {accessFolder
-                ? `Choose which Divisions can access "${accessFolder.name}".`
-                : 'Configure access for each Division.'}
-            </Text>
-
-            <ScrollView
-              style={styles.accessDivisionList}
-              showsVerticalScrollIndicator
-            >
-              {divisions.map((division) => (
-                <View key={division.id} style={styles.accessDivisionCard}>
-                  <Text style={styles.accessDivisionName}>
-                    {division.name}
-                  </Text>
-
-                  <View style={styles.accessOptions}>
-                    {ACCESS_OPTIONS.map((option) => {
-                      const isSelected =
-                        (accessLevels[division.id] ?? 'no_access') ===
-                        option.value;
-
-                      return (
-                        <Pressable
-                          key={option.value}
-                          style={[
-                            styles.accessOption,
-                            isSelected && styles.accessOptionSelected,
-                          ]}
-                          disabled={savingAccess}
-                          onPress={() =>
-                            updateAccessLevel(division.id, option.value)
-                          }
-                        >
-                          <View style={styles.accessOptionHeader}>
-                            <Text
-                              style={[
-                                styles.accessOptionLabel,
-                                isSelected &&
-                                  styles.accessOptionLabelSelected,
-                              ]}
-                            >
-                              {option.label}
-                            </Text>
-
-                            {isSelected && (
-                              <Text style={styles.selectedMark}>✓</Text>
-                            )}
-                          </View>
-
-                          <Text style={styles.accessOptionDescription}>
-                            {option.description}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ))}
-
-              {divisions.length === 0 && (
-                <Text style={styles.emptyAccessText}>
-                  There are no Divisions in this organization.
-                </Text>
-              )}
-            </ScrollView>
-
-            <View style={styles.modalActions}>
-              <Pressable
-                style={styles.cancelButton}
-                onPress={() => setAccessModalVisible(false)}
-                disabled={savingAccess}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.primaryButton}
-                onPress={() => void saveAccessSettings()}
-                disabled={savingAccess}
-              >
-                {savingAccess ? (
-                  <ActivityIndicator color={colors.surface} />
-                ) : (
-                  <Text style={styles.primaryButtonText}>Save Access</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {accessModal}
 
       <Modal
         visible={renameModalVisible}
@@ -1746,25 +1782,16 @@ const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: 18,
       paddingTop: 18,
       paddingBottom: 16,
-      backgroundColor: colors.background,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      backgroundColor: colors.primaryDark,
     },
     backButton: {
-      width: 38,
-      height: 38,
-      borderRadius: 12,
+      width: 40,
+      height: 40,
+      borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
+      backgroundColor: 'rgba(255,255,255,0.14)',
       marginRight: 12,
-    },
-    backButtonText: {
-      color: colors.text,
-      fontSize: 28,
-      lineHeight: 30,
     },
     headerTextContainer: {
       flex: 1,
@@ -1772,12 +1799,12 @@ const createStyles = (colors: ThemeColors) =>
     headerTitle: {
       fontSize: 19,
       fontWeight: '800',
-      color: colors.text,
+      color: '#FFFFFF',
     },
     headerSubtitle: {
       marginTop: 3,
       fontSize: 11,
-      color: colors.muted,
+      color: 'rgba(255,255,255,0.72)',
     },
     createButton: {
       paddingHorizontal: 13,
