@@ -21,6 +21,7 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { supabase } from '../../../lib/supabase';
+import { showMessage } from '../../auth/utils/feedback';
 
 type AlbumRole = 'Executive' | 'Coordinator' | 'Participant';
 type AccessLevel = 'no_access' | 'view_only' | 'can_edit';
@@ -71,6 +72,39 @@ interface AlbumScreenProps {
 const BUCKET_NAME = 'organization-albums';
 const SIGNED_URL_DURATION = 60 * 60;
 
+async function readAlbumFile(
+  uri: string,
+  file?: Blob | null,
+): Promise<{ body: Blob | ArrayBuffer; size: number }> {
+  if (Platform.OS === 'web' && file && file.size > 0) {
+    return { body: file, size: file.size };
+  }
+
+  if (Platform.OS === 'web') {
+    const response = await fetch(uri);
+    if (!response.ok) {
+      throw new Error('Could not read the selected file.');
+    }
+    const blob = await response.blob();
+    if (!blob.size) {
+      throw new Error('The selected file is empty or could not be read.');
+    }
+    return { body: blob, size: blob.size };
+  }
+
+  const base64 = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+  if (!base64) {
+    throw new Error('The selected file is empty or could not be read.');
+  }
+
+  const binary = globalThis.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return { body: bytes.buffer, size: bytes.byteLength };
+}
+
 const ACCESS_OPTIONS: {
   value: AccessLevel;
   label: string;
@@ -117,6 +151,7 @@ export function AlbumScreen({
   const [savingRename, setSavingRename] = useState(false);
   const [savingAccess, setSavingAccess] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [folderModalVisible, setFolderModalVisible] = useState(false);
   const [folderName, setFolderName] = useState('');
@@ -166,19 +201,21 @@ export function AlbumScreen({
 
     if (!folder.access_control_enabled) {
       if (isCoordinator) {
-        return folder.division_id === divisionId ? 'can_edit' : 'no_access';
+        return folder.division_id !== null && folder.division_id === divisionId
+          ? 'can_edit'
+          : 'view_only';
       }
 
       return folder.division_id === null || folder.division_id === divisionId
         ? 'can_edit'
-        : 'no_access';
+        : 'view_only';
     }
 
     if (
       isCoordinator &&
-      folder.created_by &&
-      folder.division_id &&
-      folder.created_by &&
+      currentUserId &&
+      folder.created_by === currentUserId &&
+      folder.division_id !== null &&
       folder.division_id === divisionId
     ) {
       return 'can_edit';
@@ -281,6 +318,10 @@ export function AlbumScreen({
       if (folderResult.error) throw folderResult.error;
       if (divisionResult.error) throw divisionResult.error;
 
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      setCurrentUserId(userData.user?.id ?? null);
+
       const divisionRows = (divisionResult.data ?? []) as DivisionOption[];
 
       const divisionMap = new Map(
@@ -302,7 +343,7 @@ export function AlbumScreen({
       setDivisions(divisionRows);
       setFolders(mappedFolders);
 
-      if (isExecutive && mappedFolders.length > 0) {
+      if (mappedFolders.length > 0) {
         const folderIds = mappedFolders.map((folder) => folder.id);
 
         const { data: accessRows, error: accessError } = await supabase
@@ -329,14 +370,14 @@ export function AlbumScreen({
         return mappedFolders.find((folder) => folder.id === current.id) ?? null;
       });
     } catch (error) {
-      Alert.alert(
+      showMessage(
         'Could not load album',
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
       setLoading(false);
     }
-  }, [organizationId, isExecutive]);
+  }, [organizationId]);
 
   const loadFolderMedia = useCallback(
     async (folder: AlbumFolder) => {
@@ -380,7 +421,7 @@ export function AlbumScreen({
 
         setMedia(mediaWithUrls);
       } catch (error) {
-        Alert.alert(
+        showMessage(
           'Could not load media',
           error instanceof Error ? error.message : 'Please try again.',
         );
@@ -413,12 +454,12 @@ export function AlbumScreen({
     const trimmedName = folderName.trim();
 
     if (!trimmedName) {
-      Alert.alert('Folder name required', 'Enter a name for this folder.');
+      showMessage('Folder name required', 'Enter a name for this folder.');
       return;
     }
 
     if (isCoordinator && !divisionId) {
-      Alert.alert(
+      showMessage(
         'No division assigned',
         'Ask an Executive to assign you to a division first.',
       );
@@ -426,7 +467,7 @@ export function AlbumScreen({
     }
 
     if (isCoordinator && selectedDivisionId !== divisionId) {
-      Alert.alert(
+      showMessage(
         'Permission denied',
         'You can only create folders for your own division.',
       );
@@ -443,7 +484,7 @@ export function AlbumScreen({
         throw new Error(userError?.message ?? 'Please sign in again.');
       }
 
-      const { data: createdFolder, error: insertError } = await supabase
+      const { error: insertError } = await supabase
         .from('album_folders')
         .insert({
           organization_id: organizationId,
@@ -457,41 +498,19 @@ export function AlbumScreen({
 
       if (insertError) throw insertError;
 
-      if (isExecutive && divisions.length > 0) {
-        const accessRows = divisions.map((division) => ({
-          folder_id: createdFolder.id,
-          division_id: division.id,
-          access_level: 'no_access' as AccessLevel,
-        }));
-
-        const { error: accessError } = await supabase
-          .from('album_folder_division_access')
-          .upsert(accessRows, {
-            onConflict: 'folder_id,division_id',
-          });
-
-        if (accessError) {
-          throw new Error(
-            `Folder created, but its Division access settings could not be initialized: ${accessError.message}`,
-          );
-        }
-      }
-
       setFolderModalVisible(false);
       setFolderName('');
 
       await loadAlbum();
 
-      Alert.alert(
+      showMessage(
         'Folder created',
-        `${trimmedName} has been created. ${
-          isExecutive
-            ? 'All Divisions currently have No Access. You can configure access from the folder list.'
-            : 'You have Can Edit access to this folder.'
-        }`,
+        isExecutive
+          ? `${trimmedName} has been created. Set division access with Access on the folder card.`
+          : `${trimmedName} has been created. You have Can Edit access to this folder.`,
       );
     } catch (error) {
-      Alert.alert(
+      showMessage(
         'Could not create folder',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -502,7 +521,7 @@ export function AlbumScreen({
 
   const openAccessSettings = (folder: AlbumFolder) => {
     if (!isExecutive) {
-      Alert.alert('Permission denied', 'Only Executives can manage folder access.');
+      showMessage('Permission denied', 'Only Executives can manage folder access.');
       return;
     }
 
@@ -597,14 +616,14 @@ export function AlbumScreen({
 
       setAccessModalVisible(false);
 
-      Alert.alert(
+      showMessage(
         'Access updated',
         `Division access for "${accessFolder.name}" has been saved.`,
       );
 
       await loadAlbum();
     } catch (error) {
-      Alert.alert(
+      showMessage(
         'Could not save access settings',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -615,7 +634,7 @@ export function AlbumScreen({
 
   const openRenameFolder = (folder: AlbumFolder) => {
     if (!canRenameFolder(folder)) {
-      Alert.alert('Permission denied', 'You cannot rename this folder.');
+      showMessage('Permission denied', 'You cannot rename this folder.');
       return;
     }
 
@@ -630,12 +649,12 @@ export function AlbumScreen({
     if (!renamingFolder) return;
 
     if (!trimmedName) {
-      Alert.alert('Folder name required', 'Enter a new folder name.');
+      showMessage('Folder name required', 'Enter a new folder name.');
       return;
     }
 
     if (!canRenameFolder(renamingFolder)) {
-      Alert.alert('Permission denied', 'You cannot rename this folder.');
+      showMessage('Permission denied', 'You cannot rename this folder.');
       return;
     }
 
@@ -668,9 +687,9 @@ export function AlbumScreen({
       setRenamingFolder(null);
       setRenameFolderName('');
 
-      Alert.alert('Folder renamed', `Folder name changed to ${trimmedName}.`);
+      showMessage('Folder renamed', `Folder name changed to ${trimmedName}.`);
     } catch (error) {
-      Alert.alert(
+      showMessage(
         'Could not rename folder',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -681,7 +700,7 @@ export function AlbumScreen({
 
   const downloadMedia = async (item: AlbumMedia) => {
     if (!item.signedUrl) {
-      Alert.alert(
+      showMessage(
         'Download unavailable',
         'The media URL is not available. Please reload the album.',
       );
@@ -731,7 +750,7 @@ export function AlbumScreen({
         const sharingAvailable = await Sharing.isAvailableAsync();
 
         if (!sharingAvailable) {
-          Alert.alert(
+          showMessage(
             'Download complete',
             `The media file was downloaded to: ${downloadResult.uri}`,
           );
@@ -750,7 +769,7 @@ export function AlbumScreen({
         });
       }
     } catch (error) {
-      Alert.alert(
+      showMessage(
         'Download failed',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -764,7 +783,7 @@ export function AlbumScreen({
     mediaType: 'image' | 'video',
   ) => {
     if (!canUploadToFolder(folder)) {
-      Alert.alert(
+      showMessage(
         'Upload not permitted',
         'You do not have permission to upload to this folder.',
       );
@@ -777,7 +796,7 @@ export function AlbumScreen({
           await ImagePicker.requestMediaLibraryPermissionsAsync();
 
         if (!permission.granted) {
-          Alert.alert(
+          showMessage(
             'Permission required',
             'Allow access to your photo library to upload media.',
           );
@@ -827,27 +846,11 @@ export function AlbumScreen({
           throw new Error(userError?.message ?? 'Please sign in again.');
         }
 
-        let fileBlob: Blob;
-
-        if (Platform.OS === 'web' && asset.file) {
-          fileBlob = asset.file;
-        } else {
-          const response = await fetch(asset.uri);
-
-          if (!response.ok) {
-            throw new Error('Could not read the selected file.');
-          }
-
-          fileBlob = await response.blob();
-        }
-
-        if (!fileBlob.size) {
-          throw new Error('The selected file is empty or could not be read.');
-        }
+        const fileBody = await readAlbumFile(asset.uri, asset.file);
 
         const { error: uploadError } = await supabase.storage
           .from(BUCKET_NAME)
-          .upload(filePath, fileBlob, {
+          .upload(filePath, fileBody.body, {
             contentType: mimeType,
             upsert: false,
           });
@@ -866,14 +869,14 @@ export function AlbumScreen({
             file_path: filePath,
             media_type: mediaType,
             mime_type: mimeType,
-            file_size: asset.fileSize ?? fileBlob.size,
+            file_size: asset.fileSize ?? fileBody.size,
           });
 
         if (insertError) throw insertError;
 
         await loadFolderMedia(folder);
 
-        Alert.alert(
+        showMessage(
           'Upload successful',
           `${originalName} has been added to the album.`,
         );
@@ -898,7 +901,7 @@ export function AlbumScreen({
     } catch (error) {
       console.error('Album upload error:', error);
 
-      Alert.alert(
+      showMessage(
         'Upload failed',
         error instanceof Error ? error.message : 'Please try again.',
       );
@@ -907,7 +910,7 @@ export function AlbumScreen({
 
   const deleteMedia = (item: AlbumMedia) => {
     if (!canDeleteMedia(item)) {
-      Alert.alert('Permission denied', 'You cannot delete this media.');
+      showMessage('Permission denied', 'You cannot delete this media.');
       return;
     }
 
@@ -937,7 +940,7 @@ export function AlbumScreen({
                   .remove([item.file_path]);
 
                 if (storageError) {
-                  Alert.alert(
+                  showMessage(
                     'Record deleted',
                     `The database record was deleted, but the storage file could not be removed: ${storageError.message}`,
                   );
@@ -951,7 +954,7 @@ export function AlbumScreen({
                   setSelectedMedia(null);
                 }
               } catch (error) {
-                Alert.alert(
+                showMessage(
                   'Could not delete media',
                   error instanceof Error ? error.message : 'Please try again.',
                 );
@@ -967,7 +970,7 @@ export function AlbumScreen({
 
   const deleteFolder = (folder: AlbumFolder) => {
     if (!canDeleteFolder(folder)) {
-      Alert.alert('Permission denied', 'You cannot delete this folder.');
+      showMessage('Permission denied', 'You cannot delete this folder.');
       return;
     }
 
@@ -1026,7 +1029,7 @@ export function AlbumScreen({
                   current.filter((entry) => entry.folder_id !== folder.id),
                 );
               } catch (error) {
-                Alert.alert(
+                showMessage(
                   'Could not delete folder',
                   error instanceof Error ? error.message : 'Please try again.',
                 );
@@ -1068,7 +1071,7 @@ export function AlbumScreen({
         style={styles.folderCard}
         onPress={() => {
           if (!canViewFolder(item)) {
-            Alert.alert(
+            showMessage(
               'Access restricted',
               'You do not have permission to open this folder.',
             );
