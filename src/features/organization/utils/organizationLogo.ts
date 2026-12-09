@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../../../lib/supabase';
 import { showMessage } from '../../auth/utils/feedback';
@@ -77,31 +78,41 @@ export async function pickOrganizationLogo(): Promise<PickedOrganizationLogo | n
   };
 }
 
+async function readLogoBody(logo: PickedOrganizationLogo): Promise<Blob | ArrayBuffer> {
+  if (logo.file && logo.file.size > 0) return logo.file;
+
+  if (Platform.OS === 'web') {
+    const response = await fetch(logo.uri);
+    if (!response.ok) {
+      throw new Error('Could not read the selected logo.');
+    }
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('The selected logo is empty.');
+    return blob;
+  }
+
+  const base64 = await FileSystem.readAsStringAsync(logo.uri, { encoding: 'base64' });
+  if (!base64) throw new Error('The selected logo is empty.');
+
+  const binary = globalThis.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+}
+
 export async function uploadOrganizationLogo(
   organizationId: string,
   logo: PickedOrganizationLogo,
 ): Promise<string> {
   const extension = extensionFor(logo.mimeType, logo.fileName);
   const filePath = `${organizationId}/logo.${extension}`;
-
-  let fileBlob: Blob;
-  if (logo.file) {
-    fileBlob = logo.file;
-  } else {
-    const response = await fetch(logo.uri);
-    if (!response.ok) {
-      throw new Error('Could not read the selected logo.');
-    }
-    fileBlob = await response.blob();
-  }
-
-  if (!fileBlob.size) {
-    throw new Error('The selected logo is empty.');
-  }
+  const body = await readLogoBody(logo);
 
   const { error: uploadError } = await supabase.storage
     .from(ORGANIZATION_LOGO_BUCKET)
-    .upload(filePath, fileBlob, {
+    .upload(filePath, body, {
       contentType: contentTypeFor(logo.mimeType),
       upsert: true,
     });
