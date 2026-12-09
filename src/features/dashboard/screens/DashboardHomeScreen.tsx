@@ -309,9 +309,6 @@ export function DashboardHomeScreen({
                 <Text style={styles.sectionHeading}>Next on the calendar</Text>
                 <Text style={styles.sectionCaption}>Your organization's upcoming activity</Text>
               </View>
-              <TouchableOpacity onPress={onOpenCalendar} hitSlop={8}>
-                <Text style={styles.seeAllLink}>Calendar</Text>
-              </TouchableOpacity>
             </View>
 
             <TouchableOpacity
@@ -363,9 +360,6 @@ export function DashboardHomeScreen({
           {/* Budgeting Overview Section */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionHeading}>Financial Overview</Text>
-            <TouchableOpacity onPress={() => handleBudgetAction('View Details')} hitSlop={8}>
-              <Text style={styles.seeAllLink}>See details</Text>
-            </TouchableOpacity>
           </View>
 
           <View style={styles.budgetCard}>
@@ -707,11 +701,6 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       fontSize: 12,
       color: colors.muted,
       marginTop: 3,
-    },
-    seeAllLink: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: colors.primary,
     },
     toolsSection: {
       marginTop: 26,
