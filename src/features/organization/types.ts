@@ -15,11 +15,17 @@ export interface OrganizationItem {
   badgeBg: string;
   badgeTextColor: string;
   badgeBorderColor?: string;
+  logoUrl?: string | null;
 }
 
 export interface CreateOrgFormData {
   name: string;
   description: string;
   divisions: string[];
-  logoUri?: string | null;
+  logo?: {
+    uri: string;
+    mimeType: string;
+    fileName: string;
+    file?: Blob;
+  } | null;
 }

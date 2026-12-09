@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMemo } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +16,10 @@ import { useAppTheme } from '../../../theme/ThemeContext';
 import type { ThemeColors } from '../../../theme/ThemeContext';
 import { showMessage } from '../../auth/utils/feedback';
 import { CreateOrgFormData } from '../types';
+import {
+  pickOrganizationLogo,
+  type PickedOrganizationLogo,
+} from '../utils/organizationLogo';
 
 interface CreateOrganizationScreenProps {
   onBack: () => void;
@@ -32,6 +37,7 @@ export function CreateOrganizationScreen({
   const [divisions, setDivisions] = useState<string[]>(['Equipment', 'Event']);
   const [newDivisionText, setNewDivisionText] = useState('');
   const [isAddingDivision, setIsAddingDivision] = useState(false);
+  const [logo, setLogo] = useState<PickedOrganizationLogo | null>(null);
 
   const handleAddDivision = () => {
     if (!newDivisionText.trim()) {
@@ -50,8 +56,16 @@ export function CreateOrganizationScreen({
     setDivisions(divisions.filter((d) => d !== divToRemove));
   };
 
-  const handleUploadLogoPress = () => {
-    showMessage('Upload Logo', 'Logo selection is ready. Connect media picker when integrating device storage.');
+  const handleUploadLogoPress = async () => {
+    try {
+      const picked = await pickOrganizationLogo();
+      if (picked) setLogo(picked);
+    } catch (error: unknown) {
+      showMessage(
+        'Could not open photos',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
   };
 
   const handleCreate = () => {
@@ -64,6 +78,7 @@ export function CreateOrganizationScreen({
       name: orgName.trim(),
       description: description.trim(),
       divisions,
+      logo,
     });
   };
 
@@ -97,26 +112,34 @@ export function CreateOrganizationScreen({
         keyboardShouldPersistTaps="handled"
       >
         {/* Upload Logo Circle */}
-        <View style={styles.logoSection}>
-          <TouchableOpacity
-            style={styles.logoCircle}
-            onPress={handleUploadLogoPress}
-            activeOpacity={0.8}
-          >
-            <Svg width={26} height={26} viewBox="0 0 24 24">
-              <Path
-                d="M23 19C23 19.5304 22.7893 20.0391 22.4142 20.4142C22.0391 20.7893 21.5304 21 21 21H3C2.46957 21 1.96086 20.7893 1.58579 20.4142C1.21071 20.0391 1 19.5304 1 19V8C1 7.46957 1.21071 6.96086 1.58579 6.58579C1.96086 6.21071 2.46957 6 3 6H7L9 3H15L17 6H21C21.5304 6 22.0391 6.21071 22.4142 6.58579C22.7893 6.96086 23 7.46957 23 8V19Z"
-                fill="none"
-                stroke={colors.primary}
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <Circle cx="12" cy="13" r="4" fill="none" stroke={colors.primary} strokeWidth={1.8} />
-            </Svg>
-          </TouchableOpacity>
-          <Text style={styles.uploadLogoText}>Upload Logo</Text>
-        </View>
+        <TouchableOpacity
+          style={styles.logoSection}
+          onPress={() => {
+            void handleUploadLogoPress();
+          }}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={logo ? 'Change logo' : 'Upload logo'}
+        >
+          <View style={styles.logoCircle}>
+            {logo ? (
+              <Image source={{ uri: logo.uri }} style={styles.logoImage} />
+            ) : (
+              <Svg width={26} height={26} viewBox="0 0 24 24">
+                <Path
+                  d="M23 19C23 19.5304 22.7893 20.0391 22.4142 20.4142C22.0391 20.7893 21.5304 21 21 21H3C2.46957 21 1.96086 20.7893 1.58579 20.4142C1.21071 20.0391 1 19.5304 1 19V8C1 7.46957 1.21071 6.96086 1.58579 6.58579C1.96086 6.21071 2.46957 6 3 6H7L9 3H15L17 6H21C21.5304 6 22.0391 6.21071 22.4142 6.58579C22.7893 6.96086 23 7.46957 23 8V19Z"
+                  fill="none"
+                  stroke={colors.primary}
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Circle cx="12" cy="13" r="4" fill="none" stroke={colors.primary} strokeWidth={1.8} />
+              </Svg>
+            )}
+          </View>
+          <Text style={styles.uploadLogoText}>{logo ? 'Change Logo' : 'Upload Logo'}</Text>
+        </TouchableOpacity>
 
         {/* Form Card */}
         <View style={styles.formCard}>
@@ -264,6 +287,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
+    overflow: 'hidden',
+  },
+  logoImage: {
+    width: 74,
+    height: 74,
   },
   uploadLogoText: {
     fontSize: 12,

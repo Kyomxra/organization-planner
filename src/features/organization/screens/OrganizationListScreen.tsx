@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -176,9 +177,13 @@ export function OrganizationListScreen({
                 >
                   <View style={styles.cardMain}>
                     <View style={[styles.avatarBox, { backgroundColor: org.avatarBg }]}>
-                      <Text style={[styles.avatarLetter, { color: org.avatarTextColor }]}>
-                        {org.letter}
-                      </Text>
+                      {org.logoUrl ? (
+                        <Image source={{ uri: org.logoUrl }} style={styles.avatarImage} />
+                      ) : (
+                        <Text style={[styles.avatarLetter, { color: org.avatarTextColor }]}>
+                          {org.letter}
+                        </Text>
+                      )}
                     </View>
 
                     <View style={styles.cardInfo}>
@@ -450,6 +455,11 @@ const createStyles = (colors: ThemeColors, mode: 'light' | 'dark') => {
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 14,
+      overflow: 'hidden',
+    },
+    avatarImage: {
+      width: 52,
+      height: 52,
     },
     avatarLetter: {
       fontSize: 20,

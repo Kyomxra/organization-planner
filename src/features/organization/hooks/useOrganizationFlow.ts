@@ -4,6 +4,10 @@ import { supabase } from '../../../lib/supabase';
 import { useAppTheme } from '../../../theme/ThemeContext';
 import { showMessage, showToast } from '../../auth/utils/feedback';
 import { CreateOrgFormData, OrganizationItem, OrgStatus } from '../types';
+import {
+  organizationLogoUrl,
+  uploadOrganizationLogo,
+} from '../utils/organizationLogo';
 
 type OrganizationRole = OrganizationItem['role'];
 type OrganizationStatusAction = 'archive' | 'restore' | 'delete';
@@ -100,7 +104,7 @@ export function useOrganizationFlow() {
       const [organizationResult, memberResult] = await Promise.all([
         supabase
           .from('organizations')
-          .select('id, name, archived_at')
+          .select('id, name, archived_at, logo_path')
           .in('id', organizationIds),
 
         supabase
@@ -126,32 +130,35 @@ export function useOrganizationFlow() {
         );
       }
 
-      const loadedOrganizations = (memberships ?? []).flatMap((membership) => {
-        const organization = organizationsById.get(membership.organization_id);
-        const role = roleDisplay[membership.role];
+      const loadedOrganizations = await Promise.all(
+        (memberships ?? []).flatMap((membership) => {
+          const organization = organizationsById.get(membership.organization_id);
+          const role = roleDisplay[membership.role];
 
-        if (!organization || !role) return [];
+          if (!organization || !role) return [];
 
-        const palette = colorsByRole[role.role];
-        const status: OrgStatus = organization.archived_at
-          ? 'Inactive'
-          : 'Active';
+          const palette = colorsByRole[role.role];
+          const status: OrgStatus = organization.archived_at
+            ? 'Inactive'
+            : 'Active';
 
-        return [{
-          id: organization.id,
-          name: organization.name,
-          divisionId: membership.division_id,
-          roleTitle: role.title,
-          role: role.role,
-          memberCount: memberCounts.get(organization.id) ?? 0,
-          status,
-          letter: organization.name.charAt(0).toUpperCase() || 'O',
-          avatarBg: palette.avatar,
-          avatarTextColor: palette.text,
-          badgeBg: palette.badge,
-          badgeTextColor: palette.text,
-        }];
-      });
+          return [organizationLogoUrl(organization.logo_path).then((logoUrl) => ({
+            id: organization.id,
+            name: organization.name,
+            divisionId: membership.division_id,
+            roleTitle: role.title,
+            role: role.role,
+            memberCount: memberCounts.get(organization.id) ?? 0,
+            status,
+            letter: organization.name.charAt(0).toUpperCase() || 'O',
+            avatarBg: palette.avatar,
+            avatarTextColor: palette.text,
+            badgeBg: palette.badge,
+            badgeTextColor: palette.text,
+            logoUrl,
+          }))];
+        }),
+      );
 
       setOrganizations(loadedOrganizations);
 
@@ -418,6 +425,29 @@ export function useOrganizationFlow() {
             'error',
             'Organization created, divisions not saved',
             divisionError.message,
+          );
+          return;
+        }
+      }
+
+      if (data.logo) {
+        try {
+          const logoPath = await uploadOrganizationLogo(
+            createdOrganization.id,
+            data.logo,
+          );
+          const { error: logoError } = await supabase
+            .from('organizations')
+            .update({ logo_path: logoPath })
+            .eq('id', createdOrganization.id);
+
+          if (logoError) throw logoError;
+        } catch (logoError: unknown) {
+          await refreshOrganizations(user.id);
+          showToast(
+            'error',
+            'Organization created, logo not saved',
+            getErrorMessage(logoError),
           );
           return;
         }
